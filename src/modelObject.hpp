@@ -1256,6 +1256,9 @@ private:
         }
 
         bool ok = this->ParseBuffer(buf, f.Size.Bytes, gouraudTableStart);
+        // slDMACopy returns before the transfer finishes. ParseBuffer can leave
+        // the last mesh/texture upload in flight; keep its source buffer alive.
+        slDMAWait();
         if (bufInHwr) SRL::Memory::HighWorkRam::Free(buf);
         else if (bufInCart) SRL::Memory::CartRam::Free(buf);
         else delete[] buf;
@@ -1590,6 +1593,8 @@ private:
                     colorMode,
                     paletteId,
                     texData.data());
+                // The stream's texData vector dies at the end of this iteration.
+                slDMAWait();
 
                 if (textureRemap[textureIndex] >= 0)
                 {
@@ -1912,6 +1917,9 @@ private:
                 colorMode,
                 paletteId,
                 (void*)uploadData);
+            // RGB fallback uploads from a temporary vector, not from buf.
+            // A failed upload may also leave the palette DMA in flight.
+            if (paletteFallbackToRgb || textureRemap[ti] < 0) slDMAWait();
             it += texBytes;
 
             if (textureRemap[ti] >= 0)

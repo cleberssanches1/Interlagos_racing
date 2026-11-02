@@ -15,6 +15,12 @@ int main()
     assert(!StartsAutoLap(Mode::FreeDrive));
     assert(!StartsAutoLap(Mode::TimeAttack));
     assert(StartsAutoLap(Mode::AutoLap));
+    assert(ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, false));
+    assert(!ShouldReleaseCarPreview(MenuScreen::Car, MenuScreen::Track, 0u, 0u));
+    assert(!ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, true));
+    assert(!ShouldOpenCarPreview(MenuScreen::Confirm, MenuScreen::Car, 0u, 0u, true));
+    assert(ShouldReleaseCarPreview(MenuScreen::Car, MenuScreen::Car, 0u, 1u));
+    assert(ShouldOpenCarPreview(MenuScreen::Car, MenuScreen::Car, 0u, 1u, false));
     assert(Apply(state, Input::Next) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::AutoLap);
     assert(Apply(state, Input::Next) == Action::Redraw);
@@ -53,8 +59,10 @@ int main()
         {2u, "Another track", "another", 1u, true}
     };
     const CarEntry futureCars[] = {
-        {1u, "Car 1", kCar1Paths, 8u, true},
-        {2u, "Car 2", kCar1Paths, 8u, true}
+        {1u, "Car 1", kCar1Paths, sizeof(kCar1Paths) / sizeof(kCar1Paths[0]),
+         kCar1PreviewPaths, sizeof(kCar1PreviewPaths) / sizeof(kCar1PreviewPaths[0]), true},
+        {2u, "Car 2", kCar1Paths, sizeof(kCar1Paths) / sizeof(kCar1Paths[0]),
+         kCar1PreviewPaths, sizeof(kCar1PreviewPaths) / sizeof(kCar1PreviewPaths[0]), true}
     };
     assert(NextAvailable(futureTracks, 2u, 0u, +1) == 1u);
     assert(NextAvailable(futureTracks, 2u, 1u, +1) == 0u);

@@ -1500,7 +1500,7 @@ int GameApp::Run()
 
     GameMenu::Selection selection{};
 #if GAME_MENU_ENABLED
-    selection = GameMenu::Run();
+    selection = GameMenu::Run(SRL_AppGetVblankCounter);
 #endif
 
     if constexpr (kPhysicsPocMode)

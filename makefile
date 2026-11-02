@@ -54,6 +54,10 @@ TRACK_FAILURE_TELEMETRY ?= 1
 TRACK_LWR_STAGE_TRACE ?= 1
 # Fase C calibration: HUD peak face/vert used vs capacity per window segment.
 TRACK_SEG_CAP_TELEMETRY ?= 1
+# Gouraud baked da pista desativado: as texturas atuais usam Paletted16,
+# mas o VDP1 so aplica Gouraud corretamente a texturas RGB555.
+# Reativar apenas apos migrar as texturas iluminadas para RGB555.
+TRACK_BAKED_LIGHTING ?= 0
 # B2: Cart slack required after TCOL load (KiB). Default 64 (legacy was 128).
 # Override: make TRACK_CART_RESERVE_AFTER_TCOL_KIB=128
 TRACK_CART_RESERVE_AFTER_TCOL_KIB ?= 64
@@ -66,7 +70,7 @@ TRACK_CART_RESERVE_AFTER_TCOL_KIB ?= 64
 # Keep the project LOD window as configured (do not change for resource A/B).
 TRACK_LOD0_SEGMENTS := 0
 TRACK_LOD1_SEGMENTS := 20
-TRACK_LOD2_SEGMENTS := 0
+TRACK_LOD2_SEGMENTS := 10
 
 # Extra compile flags ??? two profiles:
 #   make                      ??? debug (default): LWR stage tracing enabled
@@ -81,6 +85,7 @@ SRL_CUSTOM_CCFLAGS = -DPHYSICS_POC_MODE=$(PHYSICS_POC_MODE) -DAUDIO_PROFILE=$(AU
 endif
 SRL_CUSTOM_CCFLAGS += -DTRACK_LOD0_SEGMENTS=$(TRACK_LOD0_SEGMENTS) -DTRACK_LOD1_SEGMENTS=$(TRACK_LOD1_SEGMENTS) -DTRACK_LOD2_SEGMENTS=$(TRACK_LOD2_SEGMENTS)
 SRL_CUSTOM_CCFLAGS += -DTRACK_CART_RESERVE_AFTER_TCOL_KIB=$(TRACK_CART_RESERVE_AFTER_TCOL_KIB)
+SRL_CUSTOM_CCFLAGS += -DTRACK_BAKED_LIGHTING=$(TRACK_BAKED_LIGHTING)
 SRL_CUSTOM_CCFLAGS += -DMASTER_FRAME_PHASE_TELEMETRY=$(MASTER_FRAME_PHASE_TELEMETRY)
 SRL_CUSTOM_CCFLAGS += -DSPEEDOMETER_HUD=$(SPEEDOMETER_HUD)
 SRL_CUSTOM_CCFLAGS += -DGAME_MENU_ENABLED=$(GAME_MENU_ENABLED)

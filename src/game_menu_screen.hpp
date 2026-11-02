@@ -3,6 +3,7 @@
 #include <srl.hpp>
 
 #include "game_menu_catalog.hpp"
+#include "game_menu_car_preview.hpp"
 
 #ifndef AUTO_LAP_PHYSICS_DRIVER
 #define AUTO_LAP_PHYSICS_DRIVER 1
@@ -66,9 +67,10 @@ inline void Draw(const State& state)
     SRL::Debug::Print(3, 25, "B: VOLTAR");
 }
 
-inline Selection Run()
+inline Selection Run(uint32_t (*readVblankTick)())
 {
     State state{};
+    CarPreview preview;
     SRL::Input::Digital pad(0);
     SRL::VDP2::SetBackColor(SRL::Types::HighColor::FromRGB555(1, 3, 7));
     SRL::VDP2::NBG3::SetPriority(SRL::VDP2::Priority::Layer7);
@@ -99,7 +101,22 @@ inline Selection Run()
             input = Input::Accept;
         }
 
+        const MenuScreen previousPage = state.page;
+        const size_t previousCar = state.carIndex;
         const Action action = Apply(state, input);
+        if (ShouldReleaseCarPreview(previousPage, state.page,
+                                    previousCar, state.carIndex))
+        {
+            // A different car needs the preview texture tail; keep the current
+            // model resident when merely visiting another menu page.
+            SRL::Core::Synchronize();
+            preview.Close();
+        }
+        if (ShouldOpenCarPreview(previousPage, state.page,
+                                 previousCar, state.carIndex, preview.Available()))
+        {
+            preview.Open(kCars[state.carIndex], readVblankTick ? readVblankTick() : 0u);
+        }
         if (action == Action::Launch)
         {
             const Selection selection = Selected(state);
@@ -107,7 +124,14 @@ inline Selection Run()
             SRL::Core::Synchronize();
             return selection;
         }
-        if (action == Action::Redraw) Draw(state);
+        if (action == Action::Redraw)
+        {
+            Draw(state);
+            if (state.page == MenuScreen::Car && !preview.Available())
+                SRL::Debug::Print(26, 19, "PREVIA INDISPONIVEL");
+        }
+        if (state.page == MenuScreen::Car)
+            preview.Render(readVblankTick ? readVblankTick() : 0u);
     }
 }
 } // namespace GameMenu

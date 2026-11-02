@@ -59,6 +59,8 @@ struct CarEntry
     const char* name;
     const char* const* paths;
     size_t pathCount;
+    const char* const* previewPaths;
+    size_t previewPathCount;
     bool available;
 };
 
@@ -67,6 +69,11 @@ inline constexpr const char* kCar1Paths[] = {
     "DATA/CAR1.NYA;1", "DATA/CAR1.NYA",
     "CAR1.NYA;1", "CAR1.NYA",
     "car1.nya;1", "car1.nya"
+};
+inline constexpr const char* kCar1PreviewPaths[] = {
+    "CD/DATA/CSEL.NYA;1", "CD/DATA/CSEL.NYA",
+    "DATA/CSEL.NYA;1", "DATA/CSEL.NYA",
+    "CSEL.NYA;1", "CSEL.NYA"
 };
 
 // Add new choices here. Their asset loader and race rules must be ready before
@@ -81,13 +88,30 @@ inline constexpr TrackEntry kTracks[] = {
     {1u, "INTERLAGOS", "interlagos", 13u, true}
 };
 inline constexpr CarEntry kCars[] = {
-    {1u, "CARRO 1", kCar1Paths, sizeof(kCar1Paths) / sizeof(kCar1Paths[0]), true}
+    {1u, "CARRO 1", kCar1Paths, sizeof(kCar1Paths) / sizeof(kCar1Paths[0]),
+     kCar1PreviewPaths, sizeof(kCar1PreviewPaths) / sizeof(kCar1PreviewPaths[0]), true}
 };
 
 constexpr size_t ModeCount() { return sizeof(kModes) / sizeof(kModes[0]); }
 constexpr size_t TrackCount() { return sizeof(kTracks) / sizeof(kTracks[0]); }
 constexpr size_t CarCount() { return sizeof(kCars) / sizeof(kCars[0]); }
 constexpr bool StartsAutoLap(Mode mode) { return mode == Mode::AutoLap; }
+
+// Keep a loaded preview while navigating between menu pages. Only a different
+// car invalidates its model and VDP1 texture tail.
+constexpr bool ShouldReleaseCarPreview(MenuScreen previousPage, MenuScreen page,
+                                       size_t previousCar, size_t car)
+{
+    return previousPage == MenuScreen::Car && page == MenuScreen::Car &&
+           previousCar != car;
+}
+
+constexpr bool ShouldOpenCarPreview(MenuScreen previousPage, MenuScreen page,
+                                    size_t previousCar, size_t car, bool available)
+{
+    return page == MenuScreen::Car && !available &&
+           (previousPage != MenuScreen::Car || previousCar != car);
+}
 
 struct Selection
 {

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101217">
+  <title>Interlagos Racing — Protótipo das telas</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="assets/csel-mesh.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="workbench">
+    <header class="workbench-head">
+      <div class="workbench-title">
+        <span class="workbench-mark" aria-hidden="true"><span></span><span></span></span>
+        <div>
+          <strong>Interlagos Racing</strong>
+          <small>Protótipo de interface / versão 01</small>
+        </div>
+      </div>
+      <nav class="screen-jump" aria-label="Abrir uma tela do protótipo">
+        <button type="button" data-jump="inicio">Início</button>
+        <button type="button" data-jump="modos">Modos</button>
+        <button type="button" data-jump="circuitos">Circuitos</button>
+        <button type="button" data-jump="carros">Carros</button>
+        <button type="button" data-jump="opcoes">Opções</button>
+      </nav>
+    </header>
+
+    <section class="viewer" aria-label="Prévia das telas do jogo">
+      <div class="viewer-topline">
+        <span>Saída do jogo</span>
+        <span>NTSC · 320 × 240</span>
+      </div>
+      <div class="display-frame" id="display-frame">
+        <div class="stage" id="stage" tabindex="0" aria-label="Tela interativa do jogo">
+          <div class="boot-fallback">INTERLAGOS RACING</div>
+        </div>
+      </div>
+      <div class="viewer-bottomline">
+        <span id="screen-caption">Tela inicial</span>
+        <span>Visual conceitual · sem alterar a ISO</span>
+      </div>
+    </section>
+
+    <footer class="workbench-foot">
+      <p>Use <kbd>↑</kbd><kbd>↓</kbd> para escolher, <kbd>Enter</kbd> ou <kbd>A</kbd> para avançar e <kbd>Esc</kbd> ou <kbd>B</kbd> para voltar. Também é possível clicar.</p>
+      <p>Os ajustes desta página são apenas demonstrativos; os menus ainda não foram integrados ao Saturn.</p>
+    </footer>
+  </main>
+</body>
+</html>

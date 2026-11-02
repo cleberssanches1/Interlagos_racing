@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-01T03:18:23Z",
+  "title": "Design System: Interlagos Racing — Protótipo das telas",
+  "extensions": {
+    "colorMeta": {
+      "asphalt": {
+        "role": "neutral",
+        "displayName": "Asfalto escuro",
+        "canonical": "#0a0b0e",
+        "tonalRamp": ["oklch(15% 0.005 260)", "oklch(25% 0.006 260)", "oklch(35% 0.006 260)", "oklch(45% 0.005 260)", "oklch(58% 0.004 260)", "oklch(70% 0.003 260)", "oklch(83% 0.002 260)", "oklch(95% 0.001 260)"]
+      },
+      "coal": {
+        "role": "neutral",
+        "displayName": "Grafite de palco",
+        "canonical": "#101217",
+        "tonalRamp": ["oklch(15% 0.01 255)", "oklch(25% 0.013 255)", "oklch(35% 0.014 255)", "oklch(45% 0.013 255)", "oklch(58% 0.011 255)", "oklch(70% 0.008 255)", "oklch(83% 0.005 255)", "oklch(95% 0.002 255)"]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Grafite de painel",
+        "canonical": "#16171e",
+        "tonalRamp": ["oklch(15% 0.011 265)", "oklch(25% 0.014 265)", "oklch(35% 0.016 265)", "oklch(45% 0.015 265)", "oklch(58% 0.012 265)", "oklch(70% 0.009 265)", "oklch(83% 0.005 265)", "oklch(95% 0.002 265)"]
+      },
+      "panel-strong": {
+        "role": "neutral",
+        "displayName": "Painel profundo",
+        "canonical": "#0c0e12",
+        "tonalRamp": ["oklch(15% 0.008 255)", "oklch(25% 0.01 255)", "oklch(35% 0.011 255)", "oklch(45% 0.01 255)", "oklch(58% 0.008 255)", "oklch(70% 0.006 255)", "oklch(83% 0.004 255)", "oklch(95% 0.002 255)"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Branco de leitura",
+        "canonical": "#f8f7f1",
+        "tonalRamp": ["oklch(15% 0.005 95)", "oklch(25% 0.007 95)", "oklch(35% 0.009 95)", "oklch(45% 0.01 95)", "oklch(58% 0.011 95)", "oklch(70% 0.01 95)", "oklch(83% 0.008 95)", "oklch(95% 0.006 95)"]
+      },
+      "signal-red": {
+        "role": "primary",
+        "displayName": "Vermelho de box",
+        "canonical": "#b71225",
+        "tonalRamp": ["oklch(15% 0.055 25)", "oklch(25% 0.095 25)", "oklch(35% 0.15 25)", "oklch(45% 0.19 25)", "oklch(58% 0.2 25)", "oklch(70% 0.15 25)", "oklch(83% 0.08 25)", "oklch(95% 0.025 25)"]
+      },
+      "signal-red-hot": {
+        "role": "primary",
+        "displayName": "Vermelho de largada",
+        "canonical": "#e12a3b",
+        "tonalRamp": ["oklch(15% 0.055 22)", "oklch(25% 0.1 22)", "oklch(35% 0.16 22)", "oklch(45% 0.21 22)", "oklch(58% 0.23 22)", "oklch(70% 0.17 22)", "oklch(83% 0.09 22)", "oklch(95% 0.025 22)"]
+      },
+      "timing-yellow": {
+        "role": "secondary",
+        "displayName": "Amarelo de cronometragem",
+        "canonical": "#f5dc35",
+        "tonalRamp": ["oklch(15% 0.045 100)", "oklch(25% 0.08 100)", "oklch(35% 0.105 100)", "oklch(45% 0.125 100)", "oklch(58% 0.145 100)", "oklch(70% 0.15 100)", "oklch(83% 0.125 100)", "oklch(95% 0.035 100)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Título da abertura." },
+      "headline": { "displayName": "Headline", "purpose": "Título da etapa nas telas internas." },
+      "title": { "displayName": "Title", "purpose": "Escolha atual no painel de detalhe." },
+      "body": { "displayName": "Body", "purpose": "Descrição curta dentro do palco." },
+      "label": { "displayName": "Label", "purpose": "Índices, métricas e comandos." }
+    },
+    "shadows": [
+      { "name": "viewer", "value": "0 18px 34px #0008", "purpose": "Separa a moldura de visualização do fundo da página." },
+      { "name": "map-offset", "value": "7px 7px 0 #08090b77", "purpose": "Destaca a placa do mapa do circuito." },
+      { "name": "toast", "value": "0 8px 18px #0009", "purpose": "Eleva o aviso temporário de protótipo." }
+    ],
+    "motion": [
+      { "name": "launch-light", "value": ".62s steps(1, end)", "purpose": "Acende as cinco luzes da abertura em sequência; desativada com movimento reduzido." },
+      { "name": "car-preview", "value": "0.00025 rad/ms", "purpose": "Gira lentamente a prévia CSEL no navegador; parada com movimento reduzido." }
+    ],
+    "breakpoints": [
+      { "name": "compact-workbench", "value": "760px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Aba de navegação externa",
+      "kind": "nav",
+      "description": "Salta entre telas do protótipo e sublinha a tela atual.",
+      "html": "<button class=\"ds-jump\" aria-current=\"page\">Modos</button>",
+      "css": ".ds-jump { min-height: 32px; padding: 6px 11px; border: 0; border-bottom: 2px solid transparent; color: #d7d7d2; background: transparent; font: 600 14px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .04em; cursor: pointer; } .ds-jump:hover { color: #fff; background: #292b31; } .ds-jump[aria-current=page] { color: var(--yellow); border-bottom-color: var(--yellow); } .ds-jump:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }"
+    },
+    {
+      "name": "Ação selecionada da abertura",
+      "kind": "button",
+      "refersTo": "home-action-selected",
+      "description": "Escolha principal da tela de abertura.",
+      "html": "<button class=\"ds-home-action is-selected\" aria-current=\"true\">JOGAR <span aria-hidden=\"true\">›</span></button>",
+      "css": ".ds-home-action { width: 167px; height: 19px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; border: 0; color: var(--ink); background: #0b0c0ebd; font: 900 12px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .08em; cursor: pointer; } .ds-home-action.is-selected, .ds-home-action:hover { color: #fff; background: var(--red); } .ds-home-action:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }"
+    },
+    {
+      "name": "Linha de modo",
+      "kind": "button",
+      "refersTo": "menu-row-selected",
+      "description": "Escolha numerada, com estado selecionado ou indisponível.",
+      "html": "<button class=\"ds-menu-row is-selected\" aria-current=\"true\"><span class=\"ds-row-index\">02</span><span>TIME ATTACK</span></button>",
+      "css": ".ds-menu-row { min-width: 143px; min-height: 24px; display: flex; align-items: center; gap: 8px; padding: 3px 7px; border: 0; color: #ededeb; background: #25272bd9; text-align: left; font: 600 13px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .035em; text-transform: uppercase; cursor: pointer; } .ds-row-index { min-width: 14px; color: #d1cfc7; font-size: 10px; } .ds-menu-row.is-selected { color: #fff; background: var(--red); } .ds-menu-row.is-selected .ds-row-index { color: #fff; } .ds-menu-row:hover:not(:disabled) { background: #aa1d2c; } .ds-menu-row:disabled { color: #a4a6a8; background: #2022269c; cursor: not-allowed; } .ds-menu-row:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }"
+    },
+    {
+      "name": "Painel de modo",
+      "kind": "card",
+      "refersTo": "mode-detail",
+      "description": "Explica a seleção e fixa a métrica no rodapé do cartão.",
+      "html": "<article class=\"ds-mode-detail\"><span class=\"ds-detail-top\">CONTRA O TEMPO</span><strong>TIME ATTACK</strong><p>Três voltas para melhorar sua marca.</p><div class=\"ds-detail-meter\"><b>03</b><small>VOLTAS CONFIGURADAS</small></div></article>",
+      "css": ".ds-mode-detail { position: relative; width: 146px; min-height: 142px; padding: 10px 10px 8px; border: 1px solid #77716c; color: var(--ink); background: #13161ce8; font-family: \"Barlow Condensed\", \"Arial Narrow\", sans-serif; } .ds-detail-top { color: var(--yellow); font-size: 10px; letter-spacing: .09em; } .ds-mode-detail strong { display: block; margin: 8px 0 5px; font-size: 24px; line-height: .92; font-weight: 900; } .ds-mode-detail p { margin: 0; font-size: 10px; line-height: 1.14; } .ds-detail-meter { position: absolute; left: 10px; right: 10px; bottom: 9px; display: flex; justify-content: space-between; align-items: end; padding-top: 5px; border-top: 1px solid #f8f7f153; } .ds-detail-meter b { color: var(--yellow); font-size: 21px; line-height: 1; } .ds-detail-meter small { max-width: 64px; font-size: 9px; line-height: 1.05; text-align: right; }"
+    },
+    {
+      "name": "Linha de opção",
+      "kind": "button",
+      "description": "Mostra rótulo e valor simulados, com a escolha ativa em vermelho.",
+      "html": "<button class=\"ds-option-row is-selected\"><span class=\"ds-option-name\">MINIMAPA</span><strong>LIGADO</strong><span class=\"ds-option-arrow\" aria-hidden=\"true\">›</span></button>",
+      "css": ".ds-option-row { display: flex; align-items: center; width: 296px; height: 25px; padding: 0 8px; border: 0; color: #f0eee9; background: #24262be3; text-align: left; font: 600 11px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .025em; cursor: pointer; } .ds-option-name { flex: 1; } .ds-option-row strong { min-width: 72px; color: #f7f4e8; text-align: right; font-weight: 900; } .ds-option-arrow { width: 13px; margin-left: 6px; color: var(--yellow); text-align: right; font-size: 12px; } .ds-option-row.is-selected, .ds-option-row:hover { background: var(--red); } .ds-option-row:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }"
+    },
+    {
+      "name": "Ação de confirmação",
+      "kind": "button",
+      "refersTo": "confirm-action",
+      "description": "Barra amarela que demonstra a confirmação sem iniciar o jogo.",
+      "html": "<button class=\"ds-confirm-action\">INICIAR SESSÃO</button>",
+      "css": ".ds-confirm-action { width: 296px; height: 26px; padding: 0 8px; border: 0; color: #0d0e11; background: var(--yellow); font: 900 13px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; } .ds-confirm-action:hover { background: #fff0a3; } .ds-confirm-action:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }"
+    },
+    {
+      "name": "Tecla de controle",
+      "kind": "chip",
+      "refersTo": "control-key",
+      "description": "Legenda persistente para as ações de avançar e voltar.",
+      "html": "<span class=\"ds-control-hint\"><span class=\"ds-control-key\">A</span> AVANÇAR</span>",
+      "css": ".ds-control-hint { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font: 600 10px \"Barlow Condensed\", \"Arial Narrow\", sans-serif; letter-spacing: .03em; } .ds-control-key { display: inline-flex; min-width: 13px; height: 13px; align-items: center; justify-content: center; padding: 0 3px; color: #0b0c0e; background: var(--yellow); font-size: 10px; line-height: 1; font-weight: 900; } .ds-control-key--red { color: #fff; background: var(--red); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Paddock de Interlagos",
+    "overview": "O protótipo traduz asfalto e marcações de largada em material de fundo, sinalização de box em escolhas curtas e cronometragem em pequenos indicadores. O palco de 320 × 240 pixels concentra a linguagem do jogo; a moldura do navegador apenas identifica a saída, permite saltar entre telas e explica os controles. A composição é compacta e direta. Títulos condensados ocupam o espaço de uma placa; listas, contadores e instruções mantêm posições previsíveis. O mapa de Interlagos e a geometria extraída de CSEL.NYA são os objetos visuais específicos do projeto. A prévia do carro usa cores e iluminação ilustrativas no navegador, sem representar a renderização final do Saturn.",
+    "keyCharacteristics": [
+      "Área nativa fixa de 320 × 240 pixels, ampliada proporcionalmente dentro de uma moldura 4:3.",
+      "Grafite quase preto, branco quente, vermelho de seleção e amarelo de comando ou dado.",
+      "Um foco principal por tela e controles persistentes no rodapé do palco.",
+      "Identidade própria construída com tipografia, linhas e um glifo “IR”, sem logos de patrocinadores."
+    ],
+    "rules": [
+      { "name": "The Signal Rule", "body": "Vermelho indica a escolha atual; amarelo informa o comando, o progresso ou o dado a observar. O foco de uma tela deve ser reconhecível sem depender apenas da cor: forma, posição e texto também o identificam.", "section": "colors" },
+      { "name": "The Short Read Rule", "body": "No palco de 320 × 240, explicações devem caber em poucas linhas; a informação longa fica fora da área do jogo, na moldura do protótipo.", "section": "typography" },
+      { "name": "The Fixed Stage Rule", "body": "Componha telas novas dentro das coordenadas nativas do palco; ajuste a moldura para outros dispositivos, sem introduzir uma segunda grade interna baseada na largura do navegador.", "section": "layout" },
+      { "name": "The Flat Control Rule", "body": "Linhas selecionáveis e teclas de comando são chapadas; reserve sombra para objetos de exibição ou sobreposição.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar o palco fixo de 320 × 240 e manter o rodapé de comandos no mesmo lugar.",
+      "Do reservar vermelho para seleção e amarelo para ação, dado e estado de navegação.",
+      "Do identificar assets reais e prévias ilustrativas com rótulos honestos.",
+      "Do manter rótulos curtos e um foco principal por tela."
+    ],
+    "donts": [
+      "Don't inserir logos de patrocinadores na identidade do protótipo.",
+      "Don't tratar opções demonstrativas ou a confirmação como integração funcional com a ISO.",
+      "Don't substituir o mapa de Interlagos ou a geometria CSEL por imagens genéricas ao estender estas telas.",
+      "Don't introduzir cantos arredondados ou sombras em cada controle; a linguagem atual é reta e plana."
+    ]
+  }
+}
