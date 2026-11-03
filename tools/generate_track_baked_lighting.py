@@ -255,7 +255,7 @@ def write_lit(path: Path, segment: Segment, entries: list[tuple[int, int, int, i
         LIT_VERSION,
         LIT_HEADER_SIZE,
         segment.segment_id,
-        1 if segment.tag == "L" else 0,
+        {"": 0, "L": 1, "D": 2}[segment.tag],
         len(entries),
         LIT_HEADER_SIZE,
         LIGHT_ENTRY_SIZE,
@@ -279,7 +279,7 @@ def write_tlit(path: Path, profile_hash: int) -> None:
 
 
 def collect_segments(data_dir: Path) -> list[Segment]:
-    pattern = re.compile(r"^S(\d{3})(L?)\.SDR$", re.IGNORECASE)
+    pattern = re.compile(r"^S(\d{3})([LD]?)\.SDR$", re.IGNORECASE)
     found: list[tuple[int, str, Path]] = []
     for path in data_dir.iterdir():
         match = pattern.match(path.name)
@@ -381,11 +381,21 @@ def main() -> int:
 
     if args.clean:
         for old_path in args.out_dir.glob("S*.LIT"):
-            if re.match(r"^S\d{3}L?\.LIT$", old_path.name, re.IGNORECASE):
+            if re.match(r"^S\d{3}[LD]?\.LIT$", old_path.name, re.IGNORECASE):
                 old_path.unlink()
 
     segments = collect_segments(args.data_dir)
-    ground_vertex_levels = build_ground_vertex_levels(segments, profile)
+    # Preserve the established high/mid ground levels byte-for-byte. Distant
+    # vertices inherit them where they coincide; D-only vertices are averaged
+    # within the reduced mesh, so adding a LOD cannot relight existing packs.
+    ground_vertex_levels = build_ground_vertex_levels(
+        [segment for segment in segments if segment.tag != "D"], profile
+    )
+    far_ground_levels = build_ground_vertex_levels(
+        [segment for segment in segments if segment.tag == "D"], profile
+    )
+    for key, level in far_ground_levels.items():
+        ground_vertex_levels.setdefault(key, level)
     histogram = [0] * 32
     tag_stats: dict[str, dict[str, int]] = {}
     shared_levels: dict[tuple[int, int, int, int, int], set[int]] = {}
@@ -393,6 +403,7 @@ def main() -> int:
     ground_levels_by_tag: dict[str, dict[tuple[int, int, int, int], set[int]]] = {
         "high": {},
         "low": {},
+        "far": {},
     }
     ground_cross_lod_levels: dict[tuple[int, int, int, int], dict[str, set[int]]] = {}
     written: list[dict] = []
@@ -426,13 +437,13 @@ def main() -> int:
                 if face.surface_flags & GROUND_FLAG:
                     ground_key = ground_vertex_key(vertex, face.surface_type)
                     ground_shared_levels.setdefault(ground_key, set()).add(level)
-                    tag_key = "low" if segment.tag == "L" else "high"
+                    tag_key = {"": "high", "L": "low", "D": "far"}[segment.tag]
                     ground_levels_by_tag[tag_key].setdefault(ground_key, set()).add(level)
                     ground_cross_lod_levels.setdefault(ground_key, {}).setdefault(tag_key, set()).add(level)
 
         output_path = args.out_dir / lit_name(segment)
         write_lit(output_path, segment, entries, profile_hash)
-        tag_key = "low" if segment.tag == "L" else "high"
+        tag_key = {"": "high", "L": "low", "D": "far"}[segment.tag]
         stats = tag_stats.setdefault(tag_key, {"segments": 0, "faces": 0, "bytes": 0})
         stats["segments"] += 1
         stats["faces"] += len(entries)

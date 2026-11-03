@@ -2,7 +2,7 @@ param(
     [string]$DataDir = "C:\saturn\SaturnRingLib-main\Projects\pacote_rancing",
     [string]$OutDir = "C:\saturn\SaturnRingLib-main\Projects\pacote_rancing",
     [int]$SegmentId = 0,
-    # "" => S###.SDR/RDR ; "L" => S###L.SDR/RDR (mid/far design mesh)
+    # "" => high; "L" => mid; "D" => distant independent SDR/RDR.
     [string]$AssetTag = "",
     [switch]$AllSegments = $false,
     [string]$LightingDir = "",
@@ -35,11 +35,11 @@ $sprPolygon = [uint16]$FUNC_Polygon
 function Resolve-SegmentList([string]$BaseDir, [int]$SingleId, [bool]$UseAll, [string]$Tag) {
     if ($UseAll) {
         $ids = New-Object System.Collections.Generic.List[int]
-        $filter = if ($Tag -eq "L") { "S???L.SDR" } else { "S???.SDR" }
+        $filter = if ($Tag -eq "") { "S???.SDR" } else { "S???$Tag.SDR" }
         $files = @(Get-ChildItem -LiteralPath $BaseDir -File -Filter $filter -ErrorAction SilentlyContinue | Sort-Object Name)
         foreach ($file in $files) {
-            if ($Tag -eq "L") {
-                if ($file.BaseName -match '^S(\d{3})L$') {
+            if ($Tag -ne "") {
+                if ($file.BaseName -match ('^S(\d{3})' + $Tag + '$')) {
                     $ids.Add([int]$Matches[1]) | Out-Null
                 }
             }
@@ -248,7 +248,7 @@ if (-not (Test-Path -LiteralPath $DataDir)) { throw "DataDir nao encontrado: $Da
 if (-not (Test-Path -LiteralPath $OutDir)) { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
 
 $tag = if ([string]::IsNullOrWhiteSpace($AssetTag)) { "" } else { $AssetTag.Trim().ToUpperInvariant() }
-if ($tag -ne "" -and $tag -ne "L") { throw "AssetTag invalido '$AssetTag' (use '' ou 'L')." }
+if ($tag -ne "" -and $tag -ne "L" -and $tag -ne "D") { throw "AssetTag invalido '$AssetTag' (use '', 'L' ou 'D')." }
 
 $segmentIds = Resolve-SegmentList -BaseDir $DataDir -SingleId $SegmentId -UseAll:$AllSegments -Tag $tag
 $written = 0

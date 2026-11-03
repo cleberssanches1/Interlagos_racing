@@ -461,7 +461,7 @@ private:
             // Resident state currently visible in the renderer.
             uint8_t currentLodIndex = 0xFF; // 1:lod_1, 2:lod_2, 3:lod_0
             int8_t currentBaseRank = -1;
-            // Design mesh tier: 0 = high (lod_0 / TRKRDR), 1 = low (lod_1+ / TRKRDRL).
+            // Design mesh tier: 0 = high, 1 = mid, 2 = distant.
             uint8_t currentDesignGeoTier = 0xFF;
             // Desired state derived from the logical rank in the sliding window.
             uint8_t desiredLodIndex = 0xFF;
@@ -770,13 +770,13 @@ private:
     void PrewarmUpcomingBoundaryLods();
     void ResetSlidePrefetchState();
     bool BuildSegmentIntoPrefetch(int32_t segmentId, bool allowSlotWarmup = true);
-    // designGeoTier: 0=high (lod_0), 1=low (lod_1/2 mesh). 0xFF = high default.
+    // designGeoTier: 0=high, 1=mid, 2=distant. 0xFF = configured default.
     bool BuildSegmentIntoRenderer(int32_t segmentId,
                                   TrackRenderer& renderer,
                                   SRL::Math::Types::Vector3D& outCenter,
                                   FamilyIdVector& outFamilyIds,
                                   uint8_t designGeoTier = 0xFF);
-    // designGeoTier: 0=high, 1=low, 0xFF=default high (legacy). Prefer rank-based.
+    // designGeoTier: 0=high, 1=mid, 2=distant, 0xFF=configured default.
     bool BuildSegmentIntoSlideScratch(int32_t segmentId,
                                       SRL::Math::Types::Vector3D& outCenter,
                                       FamilyIdVector& outFamilyIds,
@@ -904,11 +904,12 @@ private:
     void LoadSurfaceCollisionMaps();
     // Cart-resident TCOL (+ optional FSMAP free). Call after visual belt Ready.
     void LoadTrackCollisionCartMaps();
-    // Preload TRKRDR.BIN (high) into Cart before RebuildActiveSegmentWindow.
-    // B1: no-ops (primes low instead) when TRACK_LOD0_SEGMENTS==0.
+    // Preload only runtime geometry packs selected by TRACK_LOD* counts.
+    // With 0/20/0, this keeps TRKRDRL.BIN resident and skips high/far packs.
     bool PreloadHighTrackRuntimePack();
-    // Preload TRKRDRL.BIN (low) — used by the 0/20/0 window and by B1.
+    // Preload the medium-geometry pack when LOD1 is configured.
     bool PreloadLowTrackRuntimePack();
+    bool PreloadFarTrackRuntimePack();
     void ApplyTrackSlaveMode();
     void LogInitialSegmentDiagnostics() const;
     void ApplyInitialSdrFamilySlots();

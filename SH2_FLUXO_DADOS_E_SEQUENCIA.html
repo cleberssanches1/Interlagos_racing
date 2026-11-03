@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Fluxo de dados e sequência do frame atual entre Master SH-2, Slave SH-2, memória, pista e vídeo do Interlagos Racing.">
+  <title>Interlagos Racing · Fluxo de dados e sequência SH-2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a1421;
+      --surface: #112132;
+      --surface-soft: #172a3c;
+      --ink: #f1f6f8;
+      --muted: #b7cbd4;
+      --line: #385064;
+      --master: #70d3ef;
+      --slave: #8be4ae;
+      --memory: #f0ca76;
+      --video: #d4b1f4;
+      --alert: #f6a28c;
+      --sans: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+      --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+      --content: 1480px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.55 var(--sans);
+      text-rendering: optimizeLegibility;
+    }
+    ::selection { background: var(--memory); color: var(--bg); }
+    a { color: var(--master); text-underline-offset: .2em; }
+    a:hover { color: var(--slave); }
+    :focus-visible { outline: 3px solid var(--memory); outline-offset: 4px; }
+    code { font-family: var(--mono); font-size: .91em; }
+    .shell { width: min(var(--content), calc(100% - 48px)); margin-inline: auto; }
+    .topbar {
+      border-bottom: 1px solid var(--line);
+      background: #0d1b2a;
+    }
+    .topbar .shell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      min-height: 68px;
+    }
+    .brand { font-weight: 760; letter-spacing: -.02em; white-space: nowrap; }
+    .brand span { color: var(--master); }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+    nav a { color: var(--muted); font-size: .9rem; text-decoration: none; }
+    nav a:hover { color: var(--ink); text-decoration: underline; }
+    main { padding-bottom: 64px; }
+    .intro { padding-block: 48px 40px; }
+    .intro h1 {
+      max-width: 16ch;
+      margin: 0;
+      font-size: clamp(2.3rem, 5vw, 4.9rem);
+      line-height: 1.06;
+      letter-spacing: -.035em;
+    }
+    .intro-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, .7fr);
+      align-items: end;
+      gap: 32px;
+    }
+    .intro p { max-width: 65ch; margin: 20px 0 0; color: var(--muted); font-size: 1.06rem; }
+    .config {
+      margin: 0;
+      padding: 18px 20px;
+      background: var(--surface);
+      border-radius: 12px;
+    }
+    .config dt { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; }
+    .config dd { margin: 3px 0 14px; font-family: var(--mono); font-size: .89rem; }
+    .config dd:last-child { margin-bottom: 0; }
+    .config .master { color: var(--master); }
+    .config .slave { color: var(--slave); }
+    .config .memory { color: var(--memory); }
+    .notice {
+      margin-top: 28px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      background: #213343;
+      color: var(--ink);
+      font-size: .94rem;
+    }
+    .notice strong { color: var(--memory); }
+    section { padding-top: 40px; scroll-margin-top: 24px; }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px 24px;
+      margin-bottom: 16px;
+    }
+    h2 { margin: 0; font-size: clamp(1.65rem, 2.5vw, 2.25rem); line-height: 1.2; letter-spacing: -.025em; }
+    h3 { margin: 0 0 10px; font-size: 1.16rem; }
+    .section-head p { margin: 0; color: var(--muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 18px; }
+    .legend span { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: .88rem; }
+    .legend i { display: inline-block; width: 24px; height: 3px; border-radius: 2px; background: currentColor; }
+    .legend .master { color: var(--master); }
+    .legend .slave { color: var(--slave); }
+    .legend .memory { color: var(--memory); }
+    .legend .video { color: var(--video); }
+    .legend .optional i { width: 23px; height: 0; border-top: 2px dashed currentColor; background: none; }
+    figure {
+      margin: 0;
+      background: var(--surface);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .diagram-scroll { overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-color: var(--line) var(--surface); }
+    figure svg { display: block; width: 100%; min-width: 1000px; height: auto; font-family: var(--sans); }
+    figcaption { border-top: 1px solid var(--line); padding: 12px 20px 15px; color: var(--muted); font-size: .88rem; }
+    svg .lane { fill: #172b3d; }
+    svg .lane-alt { fill: #142638; }
+    svg .node { fill: #1d3549; stroke: #4a6578; stroke-width: 1.5; }
+    svg .node-master { stroke: var(--master); }
+    svg .node-slave { stroke: var(--slave); }
+    svg .node-memory { stroke: var(--memory); }
+    svg .node-video { stroke: var(--video); }
+    svg .node-title { fill: var(--ink); font-size: 17px; font-weight: 700; }
+    svg .node-sub { fill: var(--muted); font-size: 13px; }
+    svg .lane-name { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    svg .caption { fill: var(--muted); font-size: 13px; }
+    svg .edge { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    svg .edge.master { stroke: var(--master); }
+    svg .edge.slave { stroke: var(--slave); }
+    svg .edge.memory { stroke: var(--memory); }
+    svg .edge.video { stroke: var(--video); }
+    svg .edge.optional { stroke-dasharray: 7 7; }
+    svg .edge-label { fill: var(--ink); font-size: 12px; }
+    svg .lifeline { stroke: #567084; stroke-width: 1.5; stroke-dasharray: 6 7; }
+    svg .time-rule { stroke: #344d61; stroke-width: 1; }
+    svg .time { fill: var(--muted); font-family: var(--mono); font-size: 13px; }
+    svg .seq-label { fill: var(--ink); font-size: 14px; }
+    svg .seq-note { fill: var(--muted); font-size: 12px; }
+    svg .activity-master { fill: #26536a; stroke: var(--master); stroke-width: 1.5; }
+    svg .activity-slave { fill: #2b5b48; stroke: var(--slave); stroke-width: 1.5; }
+    .text-flow {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .text-flow article { padding: 18px 20px; background: var(--surface-soft); border-radius: 12px; }
+    .text-flow p { margin: 0; color: var(--muted); }
+    .text-flow .master { color: var(--master); }
+    .text-flow .slave { color: var(--slave); }
+    .text-flow .video { color: var(--video); }
+    .notes {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .notes article { padding: 22px; border-radius: 12px; background: var(--surface); }
+    .notes p { margin: 0; color: var(--muted); }
+    .notes strong { color: var(--ink); }
+    .sources {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 28px;
+    }
+    .sources li { border-top: 1px solid var(--line); padding: 11px 0; }
+    .sources a { font-family: var(--mono); font-size: .89rem; }
+    .sources span { display: block; margin-top: 3px; color: var(--muted); font-size: .88rem; }
+    footer { padding: 22px 0 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
+    @media (max-width: 850px) {
+      .intro-layout, .notes { grid-template-columns: 1fr; }
+      .text-flow { grid-template-columns: 1fr; gap: 10px; }
+      .sources { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .shell { width: min(var(--content), calc(100% - 30px)); }
+      .topbar .shell { align-items: flex-start; flex-direction: column; justify-content: center; padding-block: 12px; gap: 5px; }
+      nav { gap: 6px 14px; }
+      .intro { padding-block: 34px 28px; }
+      .intro-layout { gap: 22px; }
+      .intro p { font-size: 1rem; }
+      section { padding-top: 34px; }
+      figure svg { min-width: 1060px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print {
+      body, .topbar, .config, figure, .text-flow article, .notes article {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .diagram-scroll { overflow: visible; }
+      figure svg { min-width: 0; }
+      nav { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell">
+      <div class="brand">INTERLAGOS <span>RACING</span> / arquitetura</div>
+      <nav aria-label="Seções da página">
+        <a href="#fluxo">Fluxo de dados</a>
+        <a href="#sequencia">Sequência do quadro</a>
+        <a href="#excecoes">Exceções</a>
+        <a href="#fontes">Código-fonte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div class="intro-layout">
+        <div>
+          <h1>Um quadro, dois SH&#8209;2.</h1>
+          <p>O Master organiza o quadro e envia a simulação do carro principal ao Slave. Enquanto a física consulta a malha TCOL, o Master continua preparando NPCs, câmera, pista, carro e HUD. Os diagramas abaixo mostram por onde os dados passam e quando cada resultado pode ser usado.</p>
+        </div>
+        <dl class="config">
+          <dt>Perfil consultado</dt><dd><a href="makefile">PHYSICS_POC_MODE=1</a> · LOD 0/20/0</dd>
+          <dt>Slave</dt><dd class="slave">física assíncrona · sem lockstep</dd>
+          <dt>Pista</dt><dd class="master">producer e depth-sort no Master</dd>
+          <dt>Car prepare no Slave</dt><dd class="memory">desligado</dd>
+        </dl>
+      </div>
+      <div class="notice"><strong>Escopo:</strong> esta página documenta o fluxo configurado no código em 03/11/2026. As setas representam dependências e ordem lógica; não são medidas de tempo ou uso percentual dos processadores.</div>
+    </div>
+
+    <section id="fluxo" aria-labelledby="fluxo-title">
+      <div class="section-head">
+        <h2 id="fluxo-title">Fluxo de dados</h2>
+        <p>Leia de cima para baixo; no celular, arraste o diagrama lateralmente.</p>
+      </div>
+      <div class="legend">
+        <span><i class="master"></i> Master SH-2</span>
+        <span><i class="slave"></i> Slave SH-2</span>
+        <span><i class="memory"></i> memória / publicação</span>
+        <span><i class="video"></i> VDP / saída</span>
+        <span class="optional"><i class="memory"></i> caminho condicional</span>
+      </div>
+      <figure>
+        <div class="diagram-scroll" tabindex="0" aria-label="Diagrama de fluxo de dados; role horizontalmente em telas pequenas">
+          <svg viewBox="0 0 1360 850" role="img" aria-labelledby="flow-svg-title flow-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="flow-svg-title">Fluxo de dados do quadro atual</title>
+            <desc id="flow-svg-desc">Entrada e estado de gameplay no Master geram um pacote em Work RAM. O Slave executa Tick e Step consultando TCOL e publica uma pose. O Master consome a pose, atualiza áudio, NPCs e câmera, prepara a esteira, desenha pista e carros no VDP1, atualiza background e HUD pelo VDP2 e sincroniza o quadro.</desc>
+            <defs>
+              <marker id="fm" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#70d3ef"/></marker>
+              <marker id="fs" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#8be4ae"/></marker>
+              <marker id="fw" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#f0ca76"/></marker>
+              <marker id="fv" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#d4b1f4"/></marker>
+            </defs>
+            <rect class="lane" x="20" y="28" width="1320" height="197" rx="13"/>
+            <rect class="lane-alt" x="20" y="253" width="1320" height="270" rx="13"/>
+            <rect class="lane" x="20" y="551" width="1320" height="263" rx="13"/>
+            <text class="lane-name" x="42" y="56" fill="#70d3ef">ENTRADA E DESPACHO</text>
+            <text class="lane-name" x="42" y="281" fill="#8be4ae">RESULTADO E ESTADO PUBLICADO</text>
+            <text class="lane-name" x="42" y="579" fill="#d4b1f4">PREPARAÇÃO VISUAL E SAÍDA</text>
+
+            <path class="edge master" d="M248 151 H287" marker-end="url(#fm)"/>
+            <path class="edge memory" d="M495 151 H535" marker-end="url(#fw)"/>
+            <path class="edge memory" d="M743 151 H783" marker-end="url(#fw)"/>
+            <path class="edge slave" d="M991 126 H1030" marker-end="url(#fs)"/>
+            <path class="edge slave" d="M1030 171 H991" marker-end="url(#fs)"/>
+            <path class="edge slave" d="M887 194 V335" marker-end="url(#fs)"/>
+            <path class="edge memory" d="M783 391 H743" marker-end="url(#fw)"/>
+            <path class="edge master" d="M535 391 H495" marker-end="url(#fm)"/>
+            <path class="edge master" d="M391 444 V626" marker-end="url(#fm)"/>
+            <path class="edge master" d="M639 444 V626" marker-end="url(#fm)"/>
+            <path class="edge master" d="M495 692 H535" marker-end="url(#fm)"/>
+            <path class="edge master" d="M743 692 H783" marker-end="url(#fm)"/>
+            <path class="edge video" d="M991 692 H1030" marker-end="url(#fv)"/>
+            <path class="edge memory optional" d="M639 194 V259 H1134 V335" marker-end="url(#fw)"/>
+            <text class="edge-label" x="796" y="245">fallback se TCOL indisponível ou despacho negado</text>
+
+            <g>
+              <rect class="node node-master" x="40" y="92" width="208" height="102" rx="10"/>
+              <text class="node-title" x="56" y="125">Entrada SMPC</text>
+              <text class="node-sub" x="56" y="151">comandos / modo</text>
+              <text class="node-sub" x="56" y="173">PollFrameInput</text>
+            </g>
+            <g>
+              <rect class="node node-master" x="287" y="92" width="208" height="102" rx="10"/>
+              <text class="node-title" x="303" y="125">GameplayFrameState</text>
+              <text class="node-sub" x="303" y="151">estado inicial N</text>
+              <text class="node-sub" x="303" y="173">Master monta o pacote</text>
+            </g>
+            <g>
+              <rect class="node node-memory" x="535" y="92" width="208" height="102" rx="10"/>
+              <text class="node-title" x="551" y="125">SimulationPayload</text>
+              <text class="node-sub" x="551" y="151">buffer em Work RAM</text>
+              <text class="node-sub" x="551" y="173">acesso cache-through</text>
+            </g>
+            <g>
+              <rect class="node node-slave" x="783" y="92" width="208" height="102" rx="10"/>
+              <text class="node-title" x="799" y="125">SimulationTask</text>
+              <text class="node-sub" x="799" y="151">Tick + Physics::Step</text>
+              <text class="node-sub" x="799" y="173">Slave SH-2</text>
+            </g>
+            <g>
+              <rect class="node node-memory" x="1030" y="92" width="290" height="102" rx="10"/>
+              <text class="node-title" x="1046" y="125">TCOL / consulta de solo</text>
+              <text class="node-sub" x="1046" y="151">malha independente do streaming</text>
+              <text class="node-sub" x="1046" y="173">faces de solo e paredes</text>
+            </g>
+
+            <g>
+              <rect class="node node-master" x="287" y="335" width="208" height="109" rx="10"/>
+              <text class="node-title" x="303" y="367">Estado da cena</text>
+              <text class="node-sub" x="303" y="391">câmera / foco</text>
+              <text class="node-sub" x="303" y="413">segmento âncora</text>
+            </g>
+            <g>
+              <rect class="node node-master" x="535" y="335" width="208" height="109" rx="10"/>
+              <text class="node-title" x="551" y="367">Aplicar pose</text>
+              <text class="node-sub" x="551" y="391">carro / áudio / volta</text>
+              <text class="node-sub" x="551" y="413">NPCs no Master</text>
+            </g>
+            <g>
+              <rect class="node node-memory" x="783" y="335" width="208" height="109" rx="10"/>
+              <text class="node-title" x="799" y="367">Pose publicada</text>
+              <text class="node-sub" x="799" y="391">posição, yaw, segmento</text>
+              <text class="node-sub" x="799" y="413">consumo não bloqueante</text>
+            </g>
+            <g>
+              <rect class="node node-master" x="1030" y="335" width="290" height="109" rx="10"/>
+              <text class="node-title" x="1046" y="367">Física síncrona no Master</text>
+              <text class="node-sub" x="1046" y="391">somente fallback; aplica estado</text>
+              <text class="node-sub" x="1046" y="413">resolvido no próprio Master</text>
+            </g>
+
+            <g>
+              <rect class="node node-master" x="287" y="626" width="208" height="132" rx="10"/>
+              <text class="node-title" x="303" y="657">TrackSystem</text>
+              <text class="node-sub" x="303" y="683">janela / prefetch / LOD</text>
+              <text class="node-sub" x="303" y="705">working set / draw</text>
+              <text class="node-sub" x="303" y="730">Master SH-2</text>
+            </g>
+            <g>
+              <rect class="node node-master" x="535" y="626" width="208" height="132" rx="10"/>
+              <text class="node-title" x="551" y="657">Render do carro</text>
+              <text class="node-sub" x="551" y="683">principal + NPC</text>
+              <text class="node-sub" x="551" y="705">comandos SGL</text>
+              <text class="node-sub" x="551" y="730">Master SH-2</text>
+            </g>
+            <g>
+              <rect class="node node-video" x="783" y="626" width="208" height="132" rx="10"/>
+              <text class="node-title" x="799" y="657">VDP1</text>
+              <text class="node-sub" x="799" y="683">pista + carros</text>
+              <text class="node-sub" x="799" y="705">lista de comandos</text>
+              <text class="node-sub" x="799" y="730">3D / sprites</text>
+            </g>
+            <g>
+              <rect class="node node-video" x="1030" y="626" width="290" height="132" rx="10"/>
+              <text class="node-title" x="1046" y="657">VDP2 + composição</text>
+              <text class="node-sub" x="1046" y="683">background / HUD / mapa</text>
+              <text class="node-sub" x="1046" y="705">combina com a saída VDP1</text>
+              <text class="node-sub" x="1046" y="730">quadro apresentado</text>
+            </g>
+          </svg>
+        </div>
+        <figcaption>Fluxo lógico do perfil atual. O caminho de fallback está separado para não sugerir que Master e Slave executam a física ao mesmo tempo.</figcaption>
+      </figure>
+      <div class="text-flow">
+        <article><h3 class="master">1 · Master prepara</h3><p>Entrada e estado do quadro geram um <code>SimulationPayload</code>. A pista visível e a câmera continuam sob controle do Master.</p></article>
+        <article><h3 class="slave">2 · Slave calcula</h3><p>Um job de física usa a TCOL e escreve a pose em outro buffer. A conclusão é sinalizada antes de o Master ler o resultado.</p></article>
+        <article><h3 class="video">3 · Master apresenta</h3><p>O Master aplica a última pose disponível, atualiza áudio e NPCs, desenha pista e carros e finaliza a saída visual.</p></article>
+      </div>
+    </section>
+
+    <section id="sequencia" aria-labelledby="sequence-title">
+      <div class="section-head">
+        <h2 id="sequence-title">Diagrama de sequência</h2>
+        <p>Tempo desce na página; no celular, arraste lateralmente.</p>
+      </div>
+      <figure>
+        <div class="diagram-scroll" tabindex="0" aria-label="Diagrama de sequência; role horizontalmente em telas pequenas">
+          <svg viewBox="0 0 1360 1120" role="img" aria-labelledby="seq-svg-title seq-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="seq-svg-title">Sequência de um quadro com simulação assíncrona</title>
+            <desc id="seq-svg-desc">No início do quadro o Master consulta entrada e resultados prontos, monta o estado e despacha a simulação para o Slave. Em paralelo, o Master atualiza NPCs e background. O Slave consulta TCOL e publica a pose. O Master tenta consumir o resultado sem bloquear, atualiza câmera e HUD, renderiza pista e carros e sincroniza VDP. Se o resultado não chegou, usa a pose publicada anteriormente.</desc>
+            <defs>
+              <marker id="sm" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#70d3ef"/></marker>
+              <marker id="ss" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#8be4ae"/></marker>
+              <marker id="sw" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#f0ca76"/></marker>
+              <marker id="sv" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#d4b1f4"/></marker>
+            </defs>
+            <rect class="lane" x="20" y="24" width="1320" height="1054" rx="13"/>
+            <rect class="node node-master" x="134" y="47" width="205" height="56" rx="9"/>
+            <rect class="node node-memory" x="419" y="47" width="205" height="56" rx="9"/>
+            <rect class="node node-slave" x="704" y="47" width="205" height="56" rx="9"/>
+            <rect class="node node-memory" x="930" y="47" width="170" height="56" rx="9"/>
+            <rect class="node node-video" x="1145" y="47" width="170" height="56" rx="9"/>
+            <text class="node-title" x="172" y="81">Master SH-2</text>
+            <text class="node-title" x="450" y="81">Work RAM</text>
+            <text class="node-title" x="748" y="81">Slave SH-2</text>
+            <text class="node-title" x="986" y="81">TCOL</text>
+            <text class="node-title" x="1205" y="81">VDP</text>
+            <path class="lifeline" d="M236 103 V1046 M521 103 V1046 M806 103 V1046 M1015 103 V1046 M1230 103 V1046"/>
+            <path class="time-rule" d="M54 190 H1306 M54 370 H1306 M54 565 H1306 M54 785 H1306 M54 990 H1306"/>
+            <text class="time" x="53" y="148">N · início</text>
+            <text class="time" x="53" y="408">N · overlap</text>
+            <text class="time" x="53" y="608">N · render</text>
+            <text class="time" x="53" y="826">N · fim</text>
+            <text class="time" x="53" y="1028">N+1</text>
+
+            <rect class="activity-master" x="228" y="120" width="16" height="865" rx="5"/>
+            <rect class="activity-slave" x="798" y="266" width="16" height="244" rx="5"/>
+            <text class="seq-label" x="257" y="144">1. Entrada + ConsumeCompletedJobs</text>
+            <path class="edge memory optional" d="M513 168 H248" marker-end="url(#sw)"/>
+            <text class="seq-note" x="283" y="162">pose anterior, se pronta</text>
+
+            <text class="seq-label" x="257" y="226">2. BuildGameplayFrameState</text>
+            <path class="edge memory" d="M244 248 H513" marker-end="url(#sw)"/>
+            <text class="seq-note" x="321" y="242">pacote de entrada N</text>
+            <path class="edge master" d="M244 284 H798" marker-end="url(#sm)"/>
+            <text class="seq-note" x="575" y="278">ExecuteOnSlave</text>
+
+            <text class="seq-label" x="827" y="323">3. Tick + Physics::Step</text>
+            <path class="edge slave" d="M814 344 H1007" marker-end="url(#ss)"/>
+            <text class="seq-note" x="892" y="337">Sample / TCOL</text>
+            <path class="edge memory optional" d="M1007 389 H814" marker-end="url(#sw)"/>
+            <text class="seq-note" x="858" y="382">solo / paredes</text>
+            <text class="seq-label" x="257" y="433">4. Master continua: NPCs + background</text>
+            <text class="seq-note" x="257" y="455">não espera o job de física</text>
+            <path class="edge memory" d="M798 488 H529" marker-end="url(#sw)"/>
+            <text class="seq-note" x="587" y="481">pose + doneFlag</text>
+            <path class="edge memory optional" d="M513 536 H248" marker-end="url(#sw)"/>
+            <text class="seq-note" x="271" y="529">5. consume se pronto; senão reutiliza pose</text>
+
+            <text class="seq-label" x="257" y="630">6. Câmera, foco e HUD</text>
+            <text class="seq-label" x="257" y="691">7. TrackSystem: janela, prefetch, LOD e draw</text>
+            <path class="edge video" d="M244 716 H1222" marker-end="url(#sv)"/>
+            <text class="seq-note" x="736" y="709">comandos SGL → VDP1</text>
+            <text class="seq-label" x="257" y="762">8. Render do carro principal + NPC</text>
+            <path class="edge video" d="M244 776 H1222" marker-end="url(#sv)"/>
+
+            <text class="seq-label" x="257" y="849">9. HUD final + drain não bloqueante</text>
+            <path class="edge video" d="M244 881 H1222" marker-end="url(#sv)"/>
+            <text class="seq-note" x="797" y="873">VDP2: fundo / HUD / mapa</text>
+            <text class="seq-label" x="257" y="929">10. SRL::Core::Synchronize</text>
+            <path class="edge video" d="M244 950 H1222" marker-end="url(#sv)"/>
+            <text class="seq-note" x="715" y="943">fechamento/apresentação do quadro</text>
+            <text class="seq-note" x="257" y="1032">Repetir: consumir resultado pendente; criar próximo pacote.</text>
+          </svg>
+        </div>
+        <figcaption>O retângulo verde indica o período do job do Slave, não uma duração fixa. A segunda leitura da pose ocorre após o trabalho de background; se o job ainda não terminou, o Master segue com a última pose válida.</figcaption>
+      </figure>
+    </section>
+
+    <section id="excecoes" aria-labelledby="exceptions-title">
+      <div class="section-head"><h2 id="exceptions-title">Exceções que mudam o fluxo</h2></div>
+      <div class="notes">
+        <article><h3>TCOL ainda não pronta</h3><p>A simulação não é despachada ao Slave. O Master executa gameplay e física sincronicamente para evitar que ambos percorram malhas que a esteira está alterando.</p></article>
+        <article><h3>Transferência distante de foco</h3><p>Antes de realocar a janela da pista, o Master termina qualquer job de física ainda em curso. Essa espera obrigatória protege os dados compartilhados; não pertence ao caminho normal de cada quadro.</p></article>
+        <article><h3>Job do Slave atrasado</h3><p>O Master não espera no modo assíncrono: usa o último estado publicado. O próximo quadro tenta consumir o resultado pendente antes de enviar outro job.</p></article>
+        <article><h3>Um slot para jobs Slave</h3><p>O produtor da pista e o depth-sort estão configurados para o Master. Ligar outro <code>ExecuteOnSlave</code> sem escalonar jobs pode substituir o <code>slSlaveFunc</code> da física.</p></article>
+      </div>
+    </section>
+
+    <section id="fontes" aria-labelledby="sources-title">
+      <div class="section-head"><h2 id="sources-title">Onde verificar no código</h2><p>Referências locais; esta página não altera o jogo.</p></div>
+      <ul class="sources">
+        <li><a href="makefile">makefile</a><span>Perfil POC, LODs e opções de NPC.</span></li>
+        <li><a href="src/main.cxx">src/main.cxx</a><span>Configuração de simulação assíncrona e pista no Master.</span></li>
+        <li><a href="src/game_loop_system.hpp">src/game_loop_system.hpp</a><span>Ordem do quadro, consumo de jobs, fallback, render e sincronização.</span></li>
+        <li><a href="src/frame_worker_tasks.hpp">src/frame_worker_tasks.hpp</a><span>Conteúdo do <code>SimulationTask</code> e publicação em cache-through.</span></li>
+        <li><a href="src/track_system.cxx">src/track_system.cxx</a><span>Esteira, LOD, working set, draw e modo Slave da pista.</span></li>
+        <li><a href="src/game_loop_debug_ops.hpp">src/game_loop_debug_ops.hpp</a><span>Como a divisão SH-2 é resumida na telemetria.</span></li>
+      </ul>
+    </section>
+  </main>
+  <footer><div class="shell">Interlagos Racing · documentação técnica do fluxo runtime · versão do código consultada em 03/11/2026</div></footer>
+</body>
+</html>

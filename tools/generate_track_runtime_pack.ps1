@@ -1,7 +1,7 @@
 param(
     [string]$DataDir = "C:\saturn\SaturnRingLib-main\Projects\pacote_rancing",
     [string]$OutPath = "C:\saturn\SaturnRingLib-main\Projects\Interlagos_racing\cd\data\TRKRDR.BIN",
-    # "" pack S###.RDR (high) ; "L" pack S###L.RDR (mid/far design mesh)
+    # "" packs high, "L" packs mid, "D" packs distant geometry.
     [string]$AssetTag = ""
 )
 
@@ -19,13 +19,13 @@ if (-not (Test-Path -LiteralPath $DataDir)) {
 }
 
 $tag = if ([string]::IsNullOrWhiteSpace($AssetTag)) { "" } else { $AssetTag.Trim().ToUpperInvariant() }
-if ($tag -ne "" -and $tag -ne "L") { throw "AssetTag invalido '$AssetTag' (use '' ou 'L')." }
+if ($tag -ne "" -and $tag -ne "L" -and $tag -ne "D") { throw "AssetTag invalido '$AssetTag' (use '', 'L' ou 'D')." }
 
-$filter = if ($tag -eq "L") { "S???L.RDR" } else { "S???.RDR" }
+$filter = if ($tag -eq "") { "S???.RDR" } else { "S???$tag.RDR" }
 $files = @(Get-ChildItem -LiteralPath $DataDir -File -Filter $filter | Sort-Object Name)
 # Exclude accidental S###L when packing high (filter S???.RDR can match S001L on some systems? - be strict)
 $files = @($files | Where-Object {
-    if ($tag -eq "L") { $_.BaseName -match '^S\d{3}L$' }
+    if ($tag -ne "") { $_.BaseName -match ('^S\d{3}' + $tag + '$') }
     else { $_.BaseName -match '^S\d{3}$' }
 })
 if ($files.Count -eq 0) {
@@ -41,8 +41,8 @@ $maxFamilyCount = [uint32]0
 $totalLightingBytes = [uint64]0
 
 foreach ($file in $files) {
-    if ($tag -eq "L") {
-        if ($file.BaseName -notmatch '^S(\d{3})L$') { continue }
+    if ($tag -ne "") {
+        if ($file.BaseName -notmatch ('^S(\d{3})' + $tag + '$')) { continue }
     }
     else {
         if ($file.BaseName -notmatch '^S(\d{3})$') { continue }

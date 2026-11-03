@@ -13,7 +13,7 @@ param(
     # until after seam ownership is applied, then GEO and MAT are compacted
     # together so their runtime indices remain aligned.
     [switch]$SkipMaterialsWithoutImages = $false,
-    # Asset tag: "" => S001.GEO / S001M64.MAT ; "L" => S001L.GEO / S001LM64.MAT (mid/far mesh)
+    # Asset tag: "" => high, "L" => mid, "D" => distant independent mesh.
     [string]$AssetTag = ""
 )
 
@@ -271,7 +271,14 @@ $objName = ("seg_{0:D3}.obj" -f $SegmentId)
 $objPath = Join-Path $ObjDir $objName
 if (-not (Test-Path $objPath)) { throw "OBJ nao encontrado: $objPath" }
 
-$json = Get-Content -LiteralPath $JsonPath -Raw | ConvertFrom-Json
+$jsonFile = Get-Item -LiteralPath $JsonPath
+$jsonCacheKey = "{0}|{1}|{2}" -f $jsonFile.FullName, $jsonFile.Length, $jsonFile.LastWriteTimeUtc.Ticks
+$jsonCacheVariable = Get-Variable -Name InterlagosComponentJsonCache -Scope Global -ErrorAction SilentlyContinue
+if ($null -eq $jsonCacheVariable -or $jsonCacheVariable.Value.Key -ne $jsonCacheKey) {
+    $parsedJson = Get-Content -LiteralPath $JsonPath -Raw | ConvertFrom-Json
+    Set-Variable -Name InterlagosComponentJsonCache -Scope Global -Value @{ Key = $jsonCacheKey; Json = $parsedJson }
+}
+$json = (Get-Variable -Name InterlagosComponentJsonCache -Scope Global).Value.Json
 $segNode = $json.segments | Where-Object { [int]$_.id -eq $SegmentId } | Select-Object -First 1
 $familyIdByName = @{}
 $uvUnwrapFamilyId = @{}
@@ -302,7 +309,10 @@ if (-not $segNode) {
     Write-Host ("AVISO: Segmento {0} nao encontrado em segments_map.json. MAT sera gerado com materialId=0 para todas as faces." -f $SegmentId)
 }
 $faceFamilies = @()
-if ($hasSegmentMap -and $segNode.PSObject.Properties.Name -contains "faces" -and $segNode.faces) {
+# The legacy per-face map is indexed by lod_0 faces. A reduced lod_2 OBJ has
+# its own topology, so its family IDs must come from its own usemtl/MTL stream.
+$useHighFaceMap = $AssetTag.Trim().ToUpperInvariant() -ne "D"
+if ($useHighFaceMap -and $hasSegmentMap -and $segNode.PSObject.Properties.Name -contains "faces" -and $segNode.faces) {
     $faceFamilies = @(
         $segNode.faces |
             Sort-Object { [int]$_.index } |
@@ -311,7 +321,7 @@ if ($hasSegmentMap -and $segNode.PSObject.Properties.Name -contains "faces" -and
             }
     )
 }
-if (($faceFamilies.Count -eq 0) -and $hasSegmentMap -and $segNode.PSObject.Properties.Name -contains "faceTextureFamily" -and $segNode.faceTextureFamily) {
+if ($useHighFaceMap -and ($faceFamilies.Count -eq 0) -and $hasSegmentMap -and $segNode.PSObject.Properties.Name -contains "faceTextureFamily" -and $segNode.faceTextureFamily) {
     $faceFamilies = @($segNode.faceTextureFamily | ForEach-Object { [uint32]$_ })
 }
 
@@ -506,8 +516,14 @@ if ($SkipMaterialsWithoutImages) {
 }
 
 $tag = if ([string]::IsNullOrWhiteSpace($AssetTag)) { "" } else { $AssetTag.Trim().ToUpperInvariant() }
-if ($tag -ne "" -and $tag -ne "L") {
-    throw "AssetTag invalido '$AssetTag' (use '' ou 'L')."
+if ($tag -ne "" -and $tag -ne "L" -and $tag -ne "D") {
+    throw "AssetTag invalido '$AssetTag' (use '', 'L' ou 'D')."
+}
+if ($tag -eq "D") {
+    if ($faceFamilies.Count -ne $faces.Count -or @($faceFamilies | Where-Object { $_ -eq 0 }).Count -gt 0) {
+        throw ("LOD2 sem familia valida para cada face: seg={0} faces={1} families={2}" -f
+            $SegmentId, $faces.Count, $faceFamilies.Count)
+    }
 }
 $geoShortPath = Join-Path $OutDir ("S{0:D3}{1}.GEO" -f $SegmentId, $tag)
 $matShortPath = Join-Path $OutDir ("S{0:D3}{1}M{2}.MAT" -f $SegmentId, $tag, $Lod)

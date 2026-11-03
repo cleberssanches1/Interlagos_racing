@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef PERFORMANCE_TELEMETRY_ONLY
+#define PERFORMANCE_TELEMETRY_ONLY 0
+#endif
+
 #include <cstdint>
 
 #include <srl.hpp>
@@ -83,9 +87,13 @@ public:
                                    uint32_t submittedTrackFaces,
                                    uint32_t submittedCarFaces)
     {
+#if !PERFORMANCE_TELEMETRY_ONLY
         PresentPolygonBudgetOverlay(vblankCounter,
                                     submittedTrackFaces,
                                     submittedCarFaces);
+#else
+        (void)vblankCounter;
+#endif
 
         if (!enableRuntimeStatsLogs) return;
 

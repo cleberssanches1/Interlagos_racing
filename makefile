@@ -28,7 +28,10 @@ AUDIO_PROFILE ?= 1
 # Detailed Master-frame phase telemetry (HUD rows M/P/L and long-stall capture).
 # Current diagnostic build keeps it enabled. For a normal release, use
 # make MASTER_FRAME_PHASE_TELEMETRY=0 to recover High Work RAM headroom.
-MASTER_FRAME_PHASE_TELEMETRY ?= 0
+MASTER_FRAME_PHASE_TELEMETRY ?= 1
+# 1 = performance-only diagnostic HUD; hides car/path/ground-position readouts.
+# Use 0 to restore the older development overlays.
+PERFORMANCE_TELEMETRY_ONLY ?= 1
 SPEEDOMETER_HUD ?= 1
 GAME_MENU_ENABLED ?= 1
 # 1 = Auto Lap drives the normal car physics from PATH.NYA; 0 = legacy
@@ -51,9 +54,9 @@ PHYS_ENABLE_MEM10_OVERLAY ?= 1
 # Emit detailed memory/texture state only when a tail segment is soft-admitted.
 TRACK_FAILURE_TELEMETRY ?= 1
 # Sample named track-stage LWR deltas; disable after the long-run diagnosis.
-TRACK_LWR_STAGE_TRACE ?= 1
+TRACK_LWR_STAGE_TRACE ?= 0
 # Fase C calibration: HUD peak face/vert used vs capacity per window segment.
-TRACK_SEG_CAP_TELEMETRY ?= 1
+TRACK_SEG_CAP_TELEMETRY ?= 0
 # Gouraud baked da pista desativado: as texturas atuais usam Paletted16,
 # mas o VDP1 so aplica Gouraud corretamente a texturas RGB555.
 # Reativar apenas apos migrar as texturas iluminadas para RGB555.
@@ -70,7 +73,7 @@ TRACK_CART_RESERVE_AFTER_TCOL_KIB ?= 64
 # Keep the project LOD window as configured (do not change for resource A/B).
 TRACK_LOD0_SEGMENTS := 0
 TRACK_LOD1_SEGMENTS := 20
-TRACK_LOD2_SEGMENTS := 10
+TRACK_LOD2_SEGMENTS := 0
 
 # Extra compile flags ??? two profiles:
 #   make                      ??? debug (default): LWR stage tracing enabled
@@ -87,6 +90,7 @@ SRL_CUSTOM_CCFLAGS += -DTRACK_LOD0_SEGMENTS=$(TRACK_LOD0_SEGMENTS) -DTRACK_LOD1_
 SRL_CUSTOM_CCFLAGS += -DTRACK_CART_RESERVE_AFTER_TCOL_KIB=$(TRACK_CART_RESERVE_AFTER_TCOL_KIB)
 SRL_CUSTOM_CCFLAGS += -DTRACK_BAKED_LIGHTING=$(TRACK_BAKED_LIGHTING)
 SRL_CUSTOM_CCFLAGS += -DMASTER_FRAME_PHASE_TELEMETRY=$(MASTER_FRAME_PHASE_TELEMETRY)
+SRL_CUSTOM_CCFLAGS += -DPERFORMANCE_TELEMETRY_ONLY=$(PERFORMANCE_TELEMETRY_ONLY)
 SRL_CUSTOM_CCFLAGS += -DSPEEDOMETER_HUD=$(SPEEDOMETER_HUD)
 SRL_CUSTOM_CCFLAGS += -DGAME_MENU_ENABLED=$(GAME_MENU_ENABLED)
 SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_PHYSICS_DRIVER=$(AUTO_LAP_PHYSICS_DRIVER)

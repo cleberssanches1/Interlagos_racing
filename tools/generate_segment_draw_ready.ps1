@@ -3,7 +3,7 @@ param(
     [string]$OutDir = "C:\saturn\SaturnRingLib-main\Projects\pacote_rancing",
     [int]$Lod = 8,
     [int]$SegmentId = 0,
-    # "" high mesh S###.GEO ; "L" mid/far S###L.GEO / S###LM64.MAT / S###L.SDR
+    # "" high mesh; "L" mid mesh; "D" distant mesh with independent faces.
     [string]$AssetTag = "",
     [switch]$AllSegments = $false,
     [switch]$CanonicalizeQuadUvOrder = $false,
@@ -318,11 +318,11 @@ function Align-4([uint32]$Value) {
 function Resolve-SegmentList([string]$BaseDir, [int]$SingleId, [bool]$UseAll, [string]$Tag = "") {
     if ($UseAll) {
         $ids = New-Object System.Collections.Generic.List[int]
-        $filter = if ($Tag -eq "L") { "S???L.GEO" } else { "S???.GEO" }
+        $filter = if ($Tag -eq "") { "S???.GEO" } else { "S???$Tag.GEO" }
         $geoFiles = @(Get-ChildItem -LiteralPath $BaseDir -File -Filter $filter -ErrorAction SilentlyContinue | Sort-Object Name)
         foreach ($file in $geoFiles) {
-            if ($Tag -eq "L") {
-                if ($file.BaseName -match '^S(\d{3})L$') {
+            if ($Tag -ne "") {
+                if ($file.BaseName -match ('^S(\d{3})' + $Tag + '$')) {
                     $ids.Add([int]$Matches[1]) | Out-Null
                 }
             }
@@ -841,7 +841,7 @@ function Write-Sdr([int]$Id, [object]$Geo, [object]$Mat, [string]$TargetPath) {
 }
 
 $tag = if ([string]::IsNullOrWhiteSpace($AssetTag)) { "" } else { $AssetTag.Trim().ToUpperInvariant() }
-if ($tag -ne "" -and $tag -ne "L") { throw "AssetTag invalido '$AssetTag' (use '' ou 'L')." }
+if ($tag -ne "" -and $tag -ne "L" -and $tag -ne "D") { throw "AssetTag invalido '$AssetTag' (use '', 'L' ou 'D')." }
 
 $segmentIds = Resolve-SegmentList -BaseDir $DataDir -SingleId $SegmentId -UseAll:$AllSegments -Tag $tag
 $written = 0

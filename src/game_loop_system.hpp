@@ -4,6 +4,10 @@
 #define MASTER_FRAME_PHASE_TELEMETRY 0
 #endif
 
+#ifndef PERFORMANCE_TELEMETRY_ONLY
+#define PERFORMANCE_TELEMETRY_ONLY 0
+#endif
+
 #ifndef AUTO_LAP_PHYSICS_DRIVER
 #define AUTO_LAP_PHYSICS_DRIVER 1
 #endif
@@ -319,7 +323,14 @@ public:
                 UpdateAutoLapRoute(context_, context_.carWorldPosition, carYawDeg_);
                 SyncCameraHeadingFromCar();
             }
+#if MASTER_FRAME_PHASE_TELEMETRY
+            const FramePhaseTelemetry::Stamp npcTicksStart = CaptureMasterPhaseStamp();
+#endif
             TickAutoLapNpcRails();
+#if MASTER_FRAME_PHASE_TELEMETRY
+            masterFrameTiming_.npcTicks = Sh2FrtProfiler::Elapsed(
+                npcTicksStart.frt, CaptureMasterPhaseStamp().frt);
+#endif
             CaptureWorkRamStage(hwrStageTrace_.autoLap, lwrStageTrace_.autoLap);
 #if MASTER_FRAME_PHASE_TELEMETRY
             const FramePhaseTelemetry::Stamp gameplayTicksEnd = CaptureMasterPhaseStamp();
@@ -501,6 +512,7 @@ private:
         uint16_t beginTicks = 0u;
         uint16_t inputTicks = 0u;
         uint16_t gameplayTicks = 0u;
+        uint16_t npcTicks = 0u;
         uint16_t backgroundTicks = 0u;
         uint16_t cameraTicks = 0u;
         uint16_t hudTicks = 0u;
@@ -527,6 +539,7 @@ private:
         uint16_t beginTicks = 0u;
         uint16_t inputTicks = 0u;
         uint16_t gameplayTicks = 0u;
+        uint16_t npcTicks = 0u;
         uint16_t backgroundTicks = 0u;
         uint16_t cameraTicks = 0u;
         uint16_t hudTicks = 0u;
@@ -539,6 +552,8 @@ private:
         uint16_t finishPrepTicks = 0u;
         uint16_t syncTicks = 0u;
         uint16_t overlayTicks = 0u;
+        uint16_t frameTicks = 0u;
+        uint16_t activeTicks = 0u;
         uint16_t unaccountedTicks = 0u;
         uint8_t poseAgeFrames = 0u;
         uint8_t culledSegments = 0u;
@@ -609,6 +624,8 @@ private:
             masterFrameTimingPeaks_.inputTicks, masterFrameTiming_.inputTicks);
         masterFrameTimingPeaks_.gameplayTicks = std::max(
             masterFrameTimingPeaks_.gameplayTicks, masterFrameTiming_.gameplayTicks);
+        masterFrameTimingPeaks_.npcTicks = std::max(
+            masterFrameTimingPeaks_.npcTicks, masterFrameTiming_.npcTicks);
         masterFrameTimingPeaks_.backgroundTicks = std::max(
             masterFrameTimingPeaks_.backgroundTicks, masterFrameTiming_.backgroundTicks);
         masterFrameTimingPeaks_.cameraTicks = std::max(
@@ -633,6 +650,20 @@ private:
             masterFrameTimingPeaks_.syncTicks, masterFrameTiming_.syncTicks);
         masterFrameTimingPeaks_.overlayTicks = std::max(
             masterFrameTimingPeaks_.overlayTicks, masterFrameTiming_.overlayTicks);
+        masterFrameTimingPeaks_.frameTicks = std::max(
+            masterFrameTimingPeaks_.frameTicks, masterFrameTiming_.frameTicks);
+        // Estimate useful Master time from the same frame, excluding VBlank/
+        // VDP synchronization and explicit Slave waits. Independent window
+        // peaks cannot be subtracted because they may be different frames.
+        const uint32_t blockedTicks =
+            static_cast<uint32_t>(masterFrameTiming_.syncTicks) +
+            static_cast<uint32_t>(simState_.masterWaitTicksThisFrame);
+        if (masterFrameTiming_.frameTicks >= blockedTicks)
+        {
+            masterFrameTimingPeaks_.activeTicks = std::max(
+                masterFrameTimingPeaks_.activeTicks,
+                static_cast<uint16_t>(masterFrameTiming_.frameTicks - blockedTicks));
+        }
         masterFrameTimingPeaks_.unaccountedTicks = std::max(
             masterFrameTimingPeaks_.unaccountedTicks, masterFrameTiming_.unaccountedTicks);
         masterFrameTimingPeaks_.poseAgeFrames = std::max(
@@ -1070,6 +1101,7 @@ private:
                         carForwardOffsetRepeatFrames_ = 2;
                     }
                 }
+#if !PERFORMANCE_TELEMETRY_ONLY
                 SRL::Debug::Print(1, 27, "CAR FWD off:%d    ", car->VisualYawOffsetDegrees());
                 const int32_t gameplayYawDeg = NormalizeYawDeg360(carYawDeg_);
                 const int32_t renderYawDeg =
@@ -1077,12 +1109,15 @@ private:
                 SRL::Debug::Print(1, 28, "CAR yaw g:%d r:%d ",
                                   static_cast<int>(gameplayYawDeg),
                                   static_cast<int>(renderYawDeg));
+#endif
             }
             else
             {
                 carForwardOffsetRepeatFrames_ = 0;
+#if !PERFORMANCE_TELEMETRY_ONLY
                 SRL::Debug::Print(1, 27, "                    ");
                 SRL::Debug::Print(1, 28, "                    ");
+#endif
             }
         }
 
@@ -1668,6 +1703,7 @@ private:
         lastAlAccel_ = command.accelerate;
         lastAlSpeedKmh_ = drive.speedKmh;
 #endif
+#if !PERFORMANCE_TELEMETRY_ONLY
         if ((frameCounter_ & 7u) == 0u)
         {
             SRL::Debug::Print(1, 22, "AL g:%u m:%u a:%u s:%d",
@@ -1682,6 +1718,7 @@ private:
                               static_cast<int>(bindingCornerLimitKmh),
                               static_cast<int>(drive.upcomingTurnDeg));
         }
+#endif
     }
 
     Game::GameplayFrameState BuildGameplayFrameState(const FrameInputState& input)
@@ -2275,7 +2312,7 @@ private:
         frame.location = cameraReady ? resolvedCameraLocation : lastValidCameraLocation_;
         frame.lookTarget = cameraReady ? rawLookTarget : lastValidLookTarget_;
 
-        if (context_.VerboseFrameLogs())
+        if (!PERFORMANCE_TELEMETRY_ONLY && context_.VerboseFrameLogs())
         {
             SRL::Debug::Print(0, 18, "Cam pos: %d %d %d",
                               frame.location.X.As<int16_t>(),
@@ -2522,8 +2559,10 @@ private:
         context_.renderPipeline->Reset();
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
         PrepareNpcDrawPoses();
+#if !PERFORMANCE_TELEMETRY_ONLY
         // Crosses before 3D flush (pose4: post-Flush Scene2D pins never showed).
         DrawNpcPoseMarkers();
+#endif
 #endif
         car->SubmitRender(*context_.renderPipeline);
         context_.renderPipeline->Flush();
@@ -3223,14 +3262,17 @@ private:
                                                       context_.vertexCount,
                                                       framePresentation.submittedTrackFaces,
                                                       framePresentation.submittedCarFaces);
-#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
+#if !PERFORMANCE_TELEMETRY_ONLY && AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
         // After periodic VDP1/stats so NPC Y/dP lines are not overwritten.
         PrintNpcDiagHud();
-#elif AUTO_LAP_NPC_RAILS && AUTO_LAP_NPC_SLIM
+#elif !PERFORMANCE_TELEMETRY_ONLY && AUTO_LAP_NPC_RAILS && AUTO_LAP_NPC_SLIM
         SRL::Debug::Print(0, 0, "ISO NPC slim");
-#else
+#elif !PERFORMANCE_TELEMETRY_ONLY
         // Control build fingerprint (AUTO_LAP_NPC_RAILS=0).
         SRL::Debug::Print(0, 0, "ISO BASE rails0");
+#endif
+#if PERFORMANCE_TELEMETRY_ONLY
+        return;
 #endif
         if (!framePresentation.RuntimeStatsEnabled()) return;
         if (Game::MemoryBudgetRuntimeBridge::ShouldAvoidDebugTransientOptionalTelemetry()) return;
@@ -3309,6 +3351,7 @@ private:
                               static_cast<unsigned>(lwr.FreeSize / 1024u),
                               static_cast<unsigned>(cart.FreeSize / 1024u));
         }
+#if !PERFORMANCE_TELEMETRY_ONLY
         const Game::CarSystem::DrivetrainDebugSnapshot drivetrain =
             GameLoopOverlayDomain::BuildExtendedDrivetrainOverlaySnapshot(
                 (context_.carSystem && context_.carSystem->get()) ? context_.carSystem->get() : nullptr);
@@ -3329,6 +3372,7 @@ private:
                               static_cast<int>(drivetrain.speedKmh));
         }
         GameLoopRuntime::PresentDrivingHudShiftTextPacket(drivingHud);
+#endif
 
         if (context_.EnableRuntimeStatsLogs() || context_.EnableMinimalFpsOverlay())
         {
@@ -3501,6 +3545,20 @@ private:
 
         ++fpsState_.sampleFrames;
         fpsState_.sampleVblanks += static_cast<uint16_t>(vblankDelta);
+#if PERFORMANCE_TELEMETRY_ONLY
+        if (simState_.slaveLastJobTicksThisFrame != 0u)
+        {
+            ++recycleHud_.slaveCompletions;
+            recycleHud_.slaveTicks = std::max(
+                recycleHud_.slaveTicks, simState_.slaveLastJobTicksThisFrame);
+        }
+        recycleHud_.masterWaitTicks = std::max(
+            recycleHud_.masterWaitTicks, simState_.masterWaitTicksThisFrame);
+        recycleHud_.facesPeak = std::max(
+            recycleHud_.facesPeak,
+            static_cast<uint16_t>(lastSubmittedTrackFacesThisFrame_ +
+                                  lastRenderedCarFacesThisFrame_));
+#endif
         // Texture recycle, same 60-frame window as FPS. Not the per-frame BLT rows.
         if (context_.trackSystem)
         {
@@ -3610,6 +3668,7 @@ private:
             const unsigned vdp1FreeKiB = recycleHud_.vdp1FreeKiB > 999u
                 ? 999u
                 : static_cast<unsigned>(recycleHud_.vdp1FreeKiB);
+#if !PERFORMANCE_TELEMETRY_ONLY
             SRL::Debug::Print(0, 15, "V f%2u/%2u r%2u/%2u n%2u/%2u q%3u k%3u s%2u m%2u",
                               cap99(recycleHud_.fresh32),
                               cap99(recycleHud_.fresh64),
@@ -3621,7 +3680,70 @@ private:
                               vdp1FreeKiB,
                               frtTicksToMs(recycleHud_.slaveTicks),
                               frtTicksToMs(recycleHud_.masterTicks));
+#endif
 #if MASTER_FRAME_PHASE_TELEMETRY
+#if PERFORMANCE_TELEMETRY_ONLY
+            // Independent peaks over the preceding 60 frames. Nested phases
+            // (NPC within gameplay; track phases within render) must not be added.
+            SRL::Debug::Print(0, 10, "MPK F%3u GP%3u NP%3u BG%3u HUD%3u   ",
+                              frtTicksToMs(masterFrameTimingPeaks_.frameTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.gameplayTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.npcTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.backgroundTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.hudTicks));
+            SRL::Debug::Print(0, 11, "MPK AC%3u IN%3u CAR%3u FN%3u SY%3u ",
+                              frtTicksToMs(masterFrameTimingPeaks_.activeTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.inputTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.carTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.finishPrepTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.syncTicks));
+            SRL::Debug::Print(0, 12, "TRK TR%3u ST%3u DR%3u EN%3u UN%3u ",
+                              frtTicksToMs(masterFrameTimingPeaks_.trackRenderTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.trackStreamTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.trackDrawTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.trackEndTicks),
+                              frtTicksToMs(masterFrameTimingPeaks_.unaccountedTicks));
+            const uint32_t dispatches = simState_.slaveDispatchCount -
+                                        lastSlaveDispatchCountForHud_;
+            const uint32_t skipped =
+                (simState_.slaveDispatchSkipsBackoff - lastSlaveSkipBackoffForHud_) +
+                (simState_.slaveDispatchSkipsTrackBusy - lastSlaveSkipTrackForHud_);
+            lastSlaveDispatchCountForHud_ = simState_.slaveDispatchCount;
+            lastSlaveSkipBackoffForHud_ = simState_.slaveDispatchSkipsBackoff;
+            lastSlaveSkipTrackForHud_ = simState_.slaveDispatchSkipsTrackBusy;
+            SRL::Debug::Print(0, 13, "SL S%3u W%3u A%2u D%2u C%2u K%2u ",
+                              frtTicksToMs(recycleHud_.slaveTicks),
+                              frtTicksToMs(recycleHud_.masterWaitTicks),
+                              static_cast<unsigned>(masterFrameTimingPeaks_.poseAgeFrames),
+                              static_cast<unsigned>(dispatches > 99u ? 99u : dispatches),
+                              static_cast<unsigned>(recycleHud_.slaveCompletions > 99u
+                                  ? 99u : recycleHud_.slaveCompletions),
+                              static_cast<unsigned>(skipped > 99u ? 99u : skipped));
+            SRL::Debug::Print(0, 14, "V1 free:%uK tex:%u facesPk:%u       ",
+                              static_cast<unsigned>(SRL::VDP1::GetAvailableMemory() / 1024u),
+                              static_cast<unsigned>(SRL::VDP1::GetTextureCount()),
+                              static_cast<unsigned>(recycleHud_.facesPeak));
+            SRL::Debug::Print(0, 15, "BEL f%u/%u r%u/%u n%u/%u q%u       ",
+                              cap99(recycleHud_.fresh32), cap99(recycleHud_.fresh64),
+                              cap99(recycleHud_.reuse32), cap99(recycleHud_.reuse64),
+                              cap99(recycleHud_.noReuse32), cap99(recycleHud_.noReuse64),
+                              reusableSlots);
+            const auto hwr = SRL::Memory::HighWorkRam::GetReport();
+            const auto lwr = SRL::Memory::LowWorkRam::GetReport();
+            const auto cart = SRL::Memory::CartRam::GetReport();
+            SRL::Debug::Print(0, 18, "FREE H%u L%u C%u KiB          ",
+                              static_cast<unsigned>(hwr.FreeSize / 1024u),
+                              static_cast<unsigned>(lwr.FreeSize / 1024u),
+                              static_cast<unsigned>(cart.FreeSize / 1024u));
+            const FramePhaseTelemetry::StallEvent& stall = lastLongFrameContext_.stall;
+            SRL::Debug::Print(0, 17, "STALL %s vb%u ev%u sl%u pr%u pf%u ",
+                              stall.valid ? FramePhaseTelemetry::PhaseCode(stall.phase) : "--",
+                              static_cast<unsigned>(stall.vblanks),
+                              static_cast<unsigned>(framePhaseTelemetry_.eventCount),
+                              static_cast<unsigned>(lastLongFrameContext_.slides),
+                              static_cast<unsigned>(lastLongFrameContext_.slidePrepares),
+                              static_cast<unsigned>(lastLongFrameContext_.prefetchBuilds));
+#else
             // Missing-time split over the same 60-frame window:
             // i=input/job consume, b=frame begin, r=full render envelope,
             // f=finish preparation, y=Synchronize, u=residual, a=pose age, z=cull.
@@ -3662,6 +3784,7 @@ private:
                               static_cast<unsigned>(lastLongFrameContext_.slidePrepares),
                               static_cast<unsigned>(lastLongFrameContext_.prefetchBuilds),
                               static_cast<unsigned>(lastLongFrameContext_.textureReuses));
+#endif
             recycleHud_ = {};
             masterFrameTimingPeaks_ = {};
             FramePhaseTelemetry::ResetWindowPeaks(framePhaseTelemetry_);
@@ -4410,7 +4533,7 @@ private:
 
     void LogAutoLapNpcRailsTelemetry() const
     {
-#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
+#if !PERFORMANCE_TELEMETRY_ONLY && AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
         // nSide = NPC guide 0 count; nMid = player Auto Lap centers.
         const unsigned nSide = static_cast<unsigned>(autoLapNpcRailCounts_[0]);
         const unsigned nMid = static_cast<unsigned>(autoLapRoute_.centers.size());
@@ -4578,11 +4701,13 @@ private:
 
         npcRailsArmed_ = true;
         npcContactPrevValid_ = false;
+#if !PERFORMANCE_TELEMETRY_ONLY
         LogAutoLapNpcRailsTelemetry();
         SRL::Debug::Print(
             1, 25, "AUTO NPC pose F1 dx:%d/%d",
             static_cast<int>(npcLatDxRaw_[0] >> 16),
             static_cast<int>(npcLatDzRaw_[0] >> 16));
+#endif
         return true;
 #else
         return false;
@@ -4687,6 +4812,7 @@ private:
             }
         }
 
+#if !PERFORMANCE_TELEMETRY_ONLY
         if ((frameCounter_ & 7u) == 0u)
         {
             SRL::Debug::Print(
@@ -4699,6 +4825,7 @@ private:
                 static_cast<unsigned>(autoLapNpcDrivers_[0].MissingGroundFrames()),
                 static_cast<unsigned>(autoLapNpcDrivers_[0].RecoveryCount()));
         }
+#endif
 #endif
     }
 
@@ -4995,8 +5122,14 @@ private:
         uint16_t vdp1FreeKiB = 0;
         uint16_t slaveTicks = 0;
         uint16_t masterTicks = 0;
+        uint16_t masterWaitTicks = 0;
+        uint16_t facesPeak = 0;
+        uint16_t slaveCompletions = 0;
     };
     TextureRecycleHudAccum recycleHud_{};
+    uint32_t lastSlaveDispatchCountForHud_ = 0u;
+    uint32_t lastSlaveSkipBackoffForHud_ = 0u;
+    uint32_t lastSlaveSkipTrackForHud_ = 0u;
     SimulationTask simulationTask_{};
     SimulationRuntimeState simState_{};
     CarRenderPrepareTask carPrepareTask_{};

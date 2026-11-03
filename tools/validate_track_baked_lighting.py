@@ -25,7 +25,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     lighting_dir = args.lighting_dir or args.data_dir
-    pattern = re.compile(r"^S(\d{3})(L?)\.SDR$", re.IGNORECASE)
+    pattern = re.compile(r"^S(\d{3})([LD]?)\.SDR$", re.IGNORECASE)
     checked = 0
     faces = 0
     errors: list[str] = []

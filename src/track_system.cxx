@@ -601,8 +601,7 @@ static inline bool IsTrackTextureLodConfigured(uint8_t lodIndex)
             return TrackLodConfig::kLod0Segments > 0u ||
                    TrackLodConfig::kLod1Segments > 0u;
         case kTrackLod1Index:
-            return TrackLodConfig::kLod0Segments > 0u ||
-                   TrackLodConfig::kLod1Segments > 0u;
+            return TrackLodConfig::kLod1Segments > 0u;
         case kTrackLod2Index:
             return TrackLodConfig::kLod2Segments > 0u;
         default:
@@ -1112,6 +1111,7 @@ static bool LoadTrackRuntimePackToCart(const char* const* candidates,
                                        TrackPackLoadFail* outFail = nullptr);
 static TrackRuntimePackCache& GetHighTrackRuntimePackCache();
 static TrackRuntimePackCache& GetLowTrackRuntimePackCache();
+static TrackRuntimePackCache& GetFarTrackRuntimePackCache();
 static bool LoadPackedAssetIndexToCart(const char* const* candidates, size_t count, PackedAssetCache& cache);
 static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entryName, SegmentComponent::Blob& out);
 static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entryName, SegmentDrawReady::Blob& out);
@@ -4179,28 +4179,34 @@ static bool LoadRdrForSegment(int segmentId,
     return false;
 }
 
-// designGeoTier: 0 = high mesh (lod_0 / TRKRDR), 1 = low mesh (lod_1+ / TRKRDRL).
+// designGeoTier: 0=lod_0, 1=lod_1, 2=lod_2.
 static constexpr uint8_t kDesignGeoHigh = 0u;
 static constexpr uint8_t kDesignGeoLow = 1u;
+static constexpr uint8_t kDesignGeoFar = 2u;
 
 static uint8_t ResolveDesignGeoTierByRank(size_t rank)
 {
-    // ranks 0-1 → high (lod_0); ranks 2+ → low (lod_1/2 mesh).
-    return (rank < kDesignLod0RankCount) ? kDesignGeoHigh : kDesignGeoLow;
+    // Rank boundaries follow the configured counts for each design mesh.
+    if (rank < kDesignLod0RankCount) return kDesignGeoHigh;
+    if (rank < kDesignLod0RankCount + TrackLodConfig::kLod1Segments) return kDesignGeoLow;
+    return kDesignGeoFar;
 }
 
 // B1: when lod_0 is off, never default into TRKRDR high.
 static uint8_t ResolveDefaultDesignGeoTier()
 {
-    return (TrackLodConfig::kLod0Segments > 0u) ? kDesignGeoHigh : kDesignGeoLow;
+    if (TrackLodConfig::kLod0Segments > 0u) return kDesignGeoHigh;
+    return (TrackLodConfig::kLod1Segments > 0u) ? kDesignGeoLow : kDesignGeoFar;
 }
 
 static uint8_t NormalizeDesignGeoTier(uint8_t designGeoTier)
 {
     if (designGeoTier == 0xFFu) return ResolveDefaultDesignGeoTier();
-    if (designGeoTier == kDesignGeoHigh && TrackLodConfig::kLod0Segments == 0u)
+    if ((designGeoTier == kDesignGeoHigh && TrackLodConfig::kLod0Segments == 0u) ||
+        (designGeoTier == kDesignGeoLow && TrackLodConfig::kLod1Segments == 0u) ||
+        (designGeoTier == kDesignGeoFar && TrackLodConfig::kLod2Segments == 0u))
     {
-        return kDesignGeoLow;
+        return ResolveDefaultDesignGeoTier();
     }
     return designGeoTier;
 }
@@ -4215,6 +4221,12 @@ static TrackRuntimePackCache& GetLowTrackRuntimePackCache()
 {
     static TrackRuntimePackCache sTrackRdrPackCacheLow{};
     return sTrackRdrPackCacheLow;
+}
+
+static TrackRuntimePackCache& GetFarTrackRuntimePackCache()
+{
+    static TrackRuntimePackCache sTrackRdrPackCacheFar{};
+    return sTrackRdrPackCacheFar;
 }
 
 static const char* const* GetHighTrackRuntimePackCandidates(size_t& outCount)
@@ -4271,6 +4283,21 @@ static const char* const* GetLowTrackRuntimePackCandidates(size_t& outCount)
     return packCandidatesLow;
 }
 
+static const char* const* GetFarTrackRuntimePackCandidates(size_t& outCount)
+{
+    static const char* packCandidatesFar[] = {
+        "/CD/DATA/TRKRDRD.BIN", "/CD/DATA/TRKRDRD.BIN;1",
+        "/DATA/TRKRDRD.BIN", "/DATA/TRKRDRD.BIN;1",
+        "CD/DATA/TRKRDRD.BIN", "CD/DATA/TRKRDRD.BIN;1",
+        "DATA/TRKRDRD.BIN", "DATA/TRKRDRD.BIN;1",
+        "cd/data/TRKRDRD.BIN", "cd/data/TRKRDRD.BIN;1",
+        "data/TRKRDRD.BIN", "data/TRKRDRD.BIN;1",
+        "TRKRDRD.BIN", "TRKRDRD.BIN;1"
+    };
+    outCount = sizeof(packCandidatesFar) / sizeof(packCandidatesFar[0]);
+    return packCandidatesFar;
+}
+
 static bool LoadRdrMappedForSegment(int segmentId,
                                     SegmentRuntimeDraw::MappedBlob& outBlob,
                                     SegmentRuntimeDraw::Loader::View& outView,
@@ -4280,13 +4307,15 @@ static bool LoadRdrMappedForSegment(int segmentId,
 {
     designGeoTier = NormalizeDesignGeoTier(designGeoTier);
     TrackRuntimePackCache& sTrackRdrPackCache =
-        (designGeoTier != kDesignGeoHigh) ? GetLowTrackRuntimePackCache()
-                                          : GetHighTrackRuntimePackCache();
+        (designGeoTier == kDesignGeoFar) ? GetFarTrackRuntimePackCache() :
+        (designGeoTier == kDesignGeoLow) ? GetLowTrackRuntimePackCache() :
+                                           GetHighTrackRuntimePackCache();
 
     size_t packCandidateCount = 0;
     const char* const* packCandidates =
-        (designGeoTier != kDesignGeoHigh) ? GetLowTrackRuntimePackCandidates(packCandidateCount)
-                                          : GetHighTrackRuntimePackCandidates(packCandidateCount);
+        (designGeoTier == kDesignGeoFar) ? GetFarTrackRuntimePackCandidates(packCandidateCount) :
+        (designGeoTier == kDesignGeoLow) ? GetLowTrackRuntimePackCandidates(packCandidateCount) :
+                                           GetHighTrackRuntimePackCandidates(packCandidateCount);
 
     outBlob = {};
     outView = {};
@@ -4339,12 +4368,18 @@ static bool LoadRdrMappedForSegment(int segmentId,
 
     // Low pack miss → fall back to high mesh only when lod_0 is in the window.
     // B1: TRACK_LOD0_SEGMENTS==0 must not pull TRKRDR (~1.2 MiB) into Cart.
+    if (designGeoTier == kDesignGeoFar && TrackLodConfig::kLod1Segments > 0u)
+    {
+        return LoadRdrMappedForSegment(segmentId, outBlob, outView, fallbackBlob, quietMissLog, kDesignGeoLow);
+    }
     if (designGeoTier != kDesignGeoHigh && TrackLodConfig::kLod0Segments > 0u)
     {
         return LoadRdrMappedForSegment(segmentId, outBlob, outView, fallbackBlob, quietMissLog, kDesignGeoHigh);
     }
 
-    if (!directPackLoaded && fallbackBlob)
+    // The generic RDR.BIN contains LOD0 geometry. Never open it in a profile
+    // that disables LOD0, including on a missing/corrupt LOD1 or LOD2 pack.
+    if (!directPackLoaded && fallbackBlob && TrackLodConfig::kLod0Segments > 0u)
     {
         fallbackBlob->loaded = false;
         fallbackBlob->size = 0;
@@ -4531,7 +4566,9 @@ static bool LoadSdrFamilyIdsForSegment(int segmentId, TrackLowWorkU16Vector& out
     return true;
 }
 
-static bool LoadRuntimeFamilyIdsForSegment(int segmentId, TrackLowWorkU16Vector& outFamilyIds)
+static bool LoadRuntimeFamilyIdsForSegment(int segmentId,
+                                           TrackLowWorkU16Vector& outFamilyIds,
+                                           uint8_t designGeoTier)
 {
     outFamilyIds.clear();
 
@@ -4548,7 +4585,8 @@ static bool LoadRuntimeFamilyIdsForSegment(int segmentId, TrackLowWorkU16Vector&
 
     SegmentRuntimeDraw::MappedBlob rdrBlob{};
     SegmentRuntimeDraw::Loader::View rdrView{};
-    if (LoadRdrMappedForSegment(segmentId, rdrBlob, rdrView, &g_rdrFamilyIdsScratch))
+    if (LoadRdrMappedForSegment(segmentId, rdrBlob, rdrView, &g_rdrFamilyIdsScratch,
+                                false, designGeoTier))
     {
         outFamilyIds.resize(rdrView.header.faceCount);
         for (uint32_t fi = 0; fi < rdrView.header.faceCount; ++fi)
@@ -4567,10 +4605,10 @@ static bool LoadRuntimeFamilyIdsForSegment(int segmentId, TrackLowWorkU16Vector&
         if (!outFamilyIds.empty()) return true;
     }
 
-    // Always allow SDR fallback for family ids. Blocking SDR under stabilization
-    // caused PKG pf fail (md:0) when RDR was missing/corrupt for higher ids
-    // (e.g. segment 60) and froze the entire sliding window.
-    if (LoadSdrFamilyIdsForSegment(segmentId, outFamilyIds) && !outFamilyIds.empty())
+    // The legacy SDR pack is LOD0-only. Its face order cannot describe a
+    // reduced LOD1/LOD2 mesh, and disabled LOD0 must never be loaded.
+    if (TrackLodConfig::kLod0Segments > 0u &&
+        LoadSdrFamilyIdsForSegment(segmentId, outFamilyIds) && !outFamilyIds.empty())
     {
         return true;
     }
@@ -5025,11 +5063,10 @@ static bool BuildRendererFromRuntimeBlob(int segmentId,
         if (outUsedRdr) *outUsedRdr = true;
         return true;
     }
-    // Prefer RDR; fall back to SDR when runtime blob is missing (higher segment
-    // ids mid-lap). Blocking SDR under stabilization froze the window at the
-    // first missing RDR (e.g. PKG pf fail id:60).
-    // SDR path is high-mesh only (legacy); still better than blank.
-    return BuildRendererFromSdr(segmentId, renderer, outCenter, outFamilyIds);
+    // SDR is a legacy LOD0-only fallback. A disabled LOD0 must not be loaded,
+    // and its face order cannot replace an independent LOD1/LOD2 mesh.
+    return TrackLodConfig::kLod0Segments > 0u &&
+        BuildRendererFromSdr(segmentId, renderer, outCenter, outFamilyIds);
 }
 
 // Load one precompiled draw-ready batch from BDR.BIN.
@@ -7072,7 +7109,7 @@ const TrackSystem::Seg1TexbankEntry* TrackSystem::FindTexbankEntryByFamily(const
 
 bool TrackSystem::IsFamilyTextureShared64(uint16_t familyId)
 {
-    if (familyId == 0u) return false;
+    if (familyId == 0u || TrackLodConfig::kLod1Segments == 0u) return false;
     // Build contract v4: TBKLOD1 contains overrides only. Absence from this
     // successfully loaded bank means LOD1 aliases the family in TBKLOD0.
     // A legacy full TBKLOD1 remains backward-compatible: every family is an
@@ -9413,7 +9450,7 @@ bool TrackSystem::BuildSegmentCenterCatalog()
             centerY = rdrHeader.centerY;
             centerZ = rdrHeader.centerZ;
         }
-        else
+        else if (TrackLodConfig::kLod0Segments > 0u)
         {
             SegmentDrawReady::HeaderV1 sdrHeader{};
             if (!LoadSdrHeaderForSegment(id, sdrHeader, true))
@@ -9423,6 +9460,10 @@ bool TrackSystem::BuildSegmentCenterCatalog()
             centerX = sdrHeader.centerX;
             centerY = sdrHeader.centerY;
             centerZ = sdrHeader.centerZ;
+        }
+        else
+        {
+            break; // SDR.BIN is LOD0 geometry; disabled LOD0 is not a catalog source.
         }
 
         segmentCenterCatalog_.push_back(Vector3D(
@@ -10881,7 +10922,10 @@ bool TrackSystem::BuildSegmentIntoPrefetch(int32_t segmentId, bool allowSlotWarm
         if (!prefetchMetadataReady)
         {
             slideScratchEntry_.lodState.faceFamilyIds.clear();
-            if (!LoadRuntimeFamilyIdsForSegment(segmentId, slideScratchEntry_.lodState.faceFamilyIds)
+            const uint8_t incomingGeoTier = ResolveDesignGeoTierByRank(
+                segmentRenderers_.empty() ? 0u : segmentRenderers_.size() - 1u);
+            if (!LoadRuntimeFamilyIdsForSegment(segmentId, slideScratchEntry_.lodState.faceFamilyIds,
+                                                incomingGeoTier)
                 || slideScratchEntry_.lodState.faceFamilyIds.empty())
             {
                 SRL::Debug::Print(1, 15, "PKG fam miss id:%d", segmentId);
@@ -10928,10 +10972,12 @@ bool TrackSystem::BuildSegmentIntoPrefetch(int32_t segmentId, bool allowSlotWarm
                 ApplyActiveRendererCapacityFloor(*slideScratchRenderer_);
                 slideScratchEntry_.lodState.faceFamilyIds.clear();
                 Vector3D buildCenter{};
-                // Prefetch is always the far incoming slot → low design mesh.
+                // The incoming slot uses the geometry tier of the far rank.
+                const uint8_t incomingGeoTier = ResolveDesignGeoTierByRank(
+                    segmentRenderers_.empty() ? 0u : segmentRenderers_.size() - 1u);
                 if (BuildSegmentIntoRenderer(segmentId, *slideScratchRenderer_, buildCenter,
                                              slideScratchEntry_.lodState.faceFamilyIds,
-                                             kDesignGeoLow))
+                                             incomingGeoTier))
                 {
                     slidePrefetchCenter_ = buildCenter;
                     if (!slideScratchEntry_.lodState.faceFamilyIds.empty())
@@ -10986,13 +11032,15 @@ bool TrackSystem::BuildSegmentIntoPrefetch(int32_t segmentId, bool allowSlotWarm
         Vector3D center(0.0, 0.0, 0.0);
         bool usedRdr = false;
         slidePrefetchFamilyIds_.clear();
-        // Incoming/far segment → low design mesh (TRKRDRL).
+        // Incoming slot geometry is selected from its logical rank.
+        const uint8_t incomingGeoTier = ResolveDesignGeoTierByRank(
+            segmentRenderers_.empty() ? 0u : segmentRenderers_.size() - 1u);
         if (!BuildRendererFromRuntimeBlob(segmentId,
                                           *slidePrefetchRenderer_,
                                           &center,
                                           &slidePrefetchFamilyIds_,
                                           &usedRdr,
-                                          kDesignGeoLow) ||
+                                          incomingGeoTier) ||
             slidePrefetchFamilyIds_.empty())
         {
             ResetSlidePrefetchState();
@@ -11078,9 +11126,7 @@ bool TrackSystem::BuildSegmentIntoRenderer(int32_t segmentId,
     if (segmentId <= 0) return false;
     if (designGeoTier == 0xFFu)
     {
-        designGeoTier = (TrackLodConfig::kLod0Segments > 0u)
-            ? kDesignGeoHigh
-            : kDesignGeoLow;
+        designGeoTier = ResolveDefaultDesignGeoTier();
     }
 
     outFamilyIds.clear();
@@ -11169,9 +11215,7 @@ bool TrackSystem::BuildSegmentIntoSlideScratch(int32_t segmentId,
     if (!slideScratchRenderer_) return false;
     if (designGeoTier == 0xFFu)
     {
-        designGeoTier = (TrackLodConfig::kLod0Segments > 0u)
-            ? kDesignGeoHigh
-            : kDesignGeoLow;
+        designGeoTier = ResolveDefaultDesignGeoTier();
     }
     if (!BuildSegmentIntoRenderer(segmentId,
                                   *slideScratchRenderer_,
@@ -11186,50 +11230,21 @@ bool TrackSystem::BuildSegmentIntoSlideScratch(int32_t segmentId,
 
 void TrackSystem::PrimeRuntimeScratchCapacities()
 {
-    const char* packCandidates[] = {
-        "/CD/DATA/TRKRDR.BIN",
-        "/CD/DATA/TRKRDR.BIN;1",
-        "/DATA/TRKRDR.BIN",
-        "/DATA/TRKRDR.BIN;1",
-        "CD/DATA/TRKRDR.BIN",
-        "CD/DATA/TRKRDR.BIN;1",
-        "DATA/TRKRDR.BIN",
-        "DATA/TRKRDR.BIN;1",
-        "cd/data/TRKRDR.BIN",
-        "cd/data/TRKRDR.BIN;1",
-        "cd/data/trkrdr.bin",
-        "cd/data/trkrdr.bin;1",
-        "data/TRKRDR.BIN",
-        "data/TRKRDR.BIN;1",
-        "data/trkrdr.bin",
-        "data/trkrdr.bin;1",
-        "TRKRDR.BIN",
-        "TRKRDR.BIN;1",
-        "trkrdr.bin",
-        "trkrdr.bin;1"
-    };
-
-    // Only the aggregate maxima are needed here. Loading the complete pack into
-    // a second static Cart RAM cache retained ~1 MiB that was never read again.
+    // Geometry packs were preloaded before the belt. Reuse their parsed headers
+    // and reserve only for configured LODs; never probe the disabled LOD0 CD file.
     TrackRuntimePack::HeaderV1 packHeader{};
     bool headerLoaded = false;
-    std::array<uint8_t, sizeof(TrackRuntimePack::HeaderV1)> headerBytes{};
-    for (size_t i = 0; i < sizeof(packCandidates) / sizeof(packCandidates[0]); ++i)
+    auto includePack = [&](bool configured, const TrackRuntimePackCache& cache)
     {
-        SRL::Cd::File file(packCandidates[i]);
-        if (!file.Exists() || file.Size.Bytes < static_cast<int32_t>(headerBytes.size())) continue;
-        if (!file.Open()) continue;
-        const int32_t read = file.Read(static_cast<int32_t>(headerBytes.size()), headerBytes.data());
-        if (read != static_cast<int32_t>(headerBytes.size())) continue;
-        if (!TrackRuntimePack::Loader::ReadHeaderLeAt(headerBytes.data(),
-                                                       headerBytes.size(),
-                                                       0u,
-                                                       packHeader)) continue;
-        if (!TrackRuntimePack::IsHeaderSane(packHeader,
-                                             static_cast<size_t>(file.Size.Bytes))) continue;
+        if (!configured || !cache.cartPtr || cache.size == 0u) return;
+        packHeader.maxFaceCount = std::max(packHeader.maxFaceCount, cache.view.header.maxFaceCount);
+        packHeader.maxVertexCount = std::max(packHeader.maxVertexCount, cache.view.header.maxVertexCount);
+        packHeader.maxFamilyCount = std::max(packHeader.maxFamilyCount, cache.view.header.maxFamilyCount);
         headerLoaded = true;
-        break;
-    }
+    };
+    includePack(TrackLodConfig::kLod0Segments > 0u, GetHighTrackRuntimePackCache());
+    includePack(TrackLodConfig::kLod1Segments > 0u, GetLowTrackRuntimePackCache());
+    includePack(TrackLodConfig::kLod2Segments > 0u, GetFarTrackRuntimePackCache());
     if (!headerLoaded)
     {
         return;
@@ -11509,7 +11524,9 @@ void TrackSystem::TryPrefetchUpcomingSegment()
     if (!BuildSegmentIntoPrefetch(nextId, false))
     {
         TrackLowWorkU16Vector familyIds{};
-        if (!LoadRuntimeFamilyIdsForSegment(nextId, familyIds) || familyIds.empty()) return;
+        const uint8_t incomingGeoTier = ResolveDesignGeoTierByRank(
+            segmentRenderers_.empty() ? 0u : segmentRenderers_.size() - 1u);
+        if (!LoadRuntimeFamilyIdsForSegment(nextId, familyIds, incomingGeoTier) || familyIds.empty()) return;
         slidePrefetchSegmentId_ = nextId;
         slidePrefetchCenter_ = Vector3D(0.0, 0.0, 0.0);
         slidePrefetchFamilyIds_ = std::move(familyIds);
@@ -13456,8 +13473,8 @@ bool TrackSystem::SlideActiveSegmentWindow(size_t stepCount, int8_t direction)
         slot.lodState.SetHasPerFaceRankOffsets(false);
         slot.lodState.currentBaseRank = -1;
         {
-            // Non-det path: incoming is far-tail → low design geo.
-            const uint8_t geoTier = kDesignGeoLow;
+            // Non-deterministic incoming slot uses the far-rank geometry.
+            const uint8_t geoTier = ResolveDesignGeoTierByRank(windowCount - 1u);
             slot.lodState.currentDesignGeoTier = geoTier;
             slot.lodState.desiredDesignGeoTier = geoTier;
         }
@@ -13595,7 +13612,9 @@ void TrackSystem::PrewarmNextSegmentLod32()
     {
         sPrewarmFamilies = slidePrefetchFamilyIds_;
     }
-    else if (!LoadRuntimeFamilyIdsForSegment(preloadId, sPrewarmFamilies) || sPrewarmFamilies.empty())
+    else if (!LoadRuntimeFamilyIdsForSegment(preloadId, sPrewarmFamilies,
+                                             ResolveDesignGeoTierByRank(windowCount - 1u)) ||
+             sPrewarmFamilies.empty())
     {
         return;
     }
@@ -15411,6 +15430,11 @@ void TrackSystem::LoadTrackCollisionCartMaps()
 
 bool TrackSystem::PreloadLowTrackRuntimePack()
 {
+    if (TrackLodConfig::kLod1Segments == 0u)
+    {
+        InvalidateTrackRuntimePackCache(GetLowTrackRuntimePackCache());
+        return false;
+    }
     size_t packCandidateCount = 0;
     const char* const* packCandidates = GetLowTrackRuntimePackCandidates(packCandidateCount);
     TrackRuntimePackCache& cache = GetLowTrackRuntimePackCache();
@@ -15441,26 +15465,52 @@ bool TrackSystem::PreloadLowTrackRuntimePack()
     return loaded;
 }
 
+bool TrackSystem::PreloadFarTrackRuntimePack()
+{
+    if (TrackLodConfig::kLod2Segments == 0u)
+    {
+        InvalidateTrackRuntimePackCache(GetFarTrackRuntimePackCache());
+        return false;
+    }
+    size_t packCandidateCount = 0;
+    const char* const* packCandidates = GetFarTrackRuntimePackCandidates(packCandidateCount);
+    TrackRuntimePackCache& cache = GetFarTrackRuntimePackCache();
+    TrackPackLoadFail fail = TrackPackLoadFail::None;
+    const bool loaded = LoadTrackRuntimePackToCart(packCandidates, packCandidateCount, cache, &fail);
+    if (!loaded)
+    {
+        SRL::Debug::Print(1, 3, "PKD fail %u", static_cast<unsigned>(fail));
+    }
+    return loaded;
+}
+
 bool TrackSystem::PreloadHighTrackRuntimePack()
 {
-    // B1: window 0/20/0 never draws lod_0 high mesh — keep TRKRDR out of Cart
-    // (~1.2 MiB). Prime TRKRDRL instead and drop any stale high cache.
+    // Do not retain geometry packs for disabled LODs in Cart RAM.
     if (TrackLodConfig::kLod0Segments == 0u)
     {
         InvalidateTrackRuntimePackCache(GetHighTrackRuntimePackCache());
-        const bool lowOk = PreloadLowTrackRuntimePack();
+        if (TrackLodConfig::kLod1Segments == 0u)
+        {
+            InvalidateTrackRuntimePackCache(GetLowTrackRuntimePackCache());
+        }
+        const bool lowOk = (TrackLodConfig::kLod1Segments > 0u)
+            ? PreloadLowTrackRuntimePack() : false;
+        const bool farOk = (TrackLodConfig::kLod2Segments > 0u)
+            ? PreloadFarTrackRuntimePack() : false;
         if constexpr (kEnableBootRamTelemetry)
         {
             const auto cart = SRL::Memory::CartRam::GetReport();
-            SRL::Debug::Print(1, 4, "PK B1 h:0 l:%u cf:%u",
+            SRL::Debug::Print(1, 4, "PK B1 l:%u d:%u cf:%u",
                               lowOk ? 1u : 0u,
+                              farOk ? 1u : 0u,
                               static_cast<unsigned>(cart.FreeSize));
         }
         else
         {
-            SRL::Debug::Print(1, 4, "PK B1 h:0 l:%u", lowOk ? 1u : 0u);
+            SRL::Debug::Print(1, 4, "PK B1 l:%u d:%u", lowOk ? 1u : 0u, farOk ? 1u : 0u);
         }
-        return lowOk;
+        return lowOk || farOk;
     }
 
     size_t packCandidateCount = 0;
@@ -15468,10 +15518,13 @@ bool TrackSystem::PreloadHighTrackRuntimePack()
     TrackRuntimePackCache& cache = GetHighTrackRuntimePackCache();
     TrackPackLoadFail fail = TrackPackLoadFail::None;
     const bool loaded = LoadTrackRuntimePackToCart(packCandidates, packCandidateCount, cache, &fail);
-    // Also prime low when lod_1/lod_2 are configured (mixed windows).
-    if (TrackLodConfig::kLod1Segments > 0u || TrackLodConfig::kLod2Segments > 0u)
+    if (TrackLodConfig::kLod1Segments > 0u)
     {
         (void)PreloadLowTrackRuntimePack();
+    }
+    if (TrackLodConfig::kLod2Segments > 0u)
+    {
+        (void)PreloadFarTrackRuntimePack();
     }
     if constexpr (kEnableBootRamTelemetry)
     {
@@ -15659,8 +15712,7 @@ bool TrackSystem::Initialize(const Config& config)
     LoadSurfaceCollisionMaps();
     printInitRam(6, "RAM maps");
 
-    // Visual belt packs before TCOL. B1: with lod_0=0 this primes TRKRDRL only
-    // (no ~1.2 MiB TRKRDR high resident in Cart).
+    // Prime only geometry packs referenced by the configured LOD bands.
     (void)PreloadHighTrackRuntimePack();
     printInitRam(7, "RAM packs");
 

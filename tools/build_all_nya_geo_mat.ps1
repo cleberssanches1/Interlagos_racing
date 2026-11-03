@@ -1093,11 +1093,8 @@ if ($EnableLod0AsphaltEdgeWeld) {
 }
 
 Write-Host "=== Etapa 3/7: Gerar GEO/MAT (3 Levels of Design: lod_0/1/2) ==="
-# Fase 2 dual mesh:
-# - lod_0: S###.GEO + S###M64 (alta, ranks 0-1 + MapHeight authority)
-# - lod_1: S###L.GEO + S###LM64 (media, ranks 2-9)
-# - lod_2: S###LM32 (far tex, ranks 10-19; reusa integralmente a malha,
-#   UVs e ordem de faces do lod_1; apenas o banco de texturas vem de lod_2)
+# Three independent design meshes. Keep LM32 as a compatibility material for
+# the old mid-geometry fallback; the distant renderer uses D.GEO/DM32 instead.
 $lod0Dir = Join-Path $ResultDir "lod_0"
 $lod1Dir = Join-Path $ResultDir "lod_1"
 $lod2Dir = Join-Path $ResultDir "lod_2"
@@ -1110,10 +1107,8 @@ foreach ($requiredDir in @($lod0Dir, $lod1Dir, $lod2Dir)) {
 }
 $designPasses += @{ Name = "lod_0"; Dir = $lod0Dir; Lod = 64; SkipGeo = $false; AssetTag = "" }
 $designPasses += @{ Name = "lod_1"; Dir = $lod1Dir; Lod = 64; SkipGeo = $false; AssetTag = "L" }
-# O runtime possui apenas duas geometrias (high e low). Portanto LM32 deve usar
-# exatamente o mesmo contrato por face de LM64/S###L.GEO. As imagens 32x32
-# continuam vindo exclusivamente de lod_2/ARQ_TGA durante a geracao de TBKLOD2.
-$designPasses += @{ Name = "lod_2"; Dir = $lod1Dir; Lod = 32; SkipGeo = $true; AssetTag = "L" }
+$designPasses += @{ Name = "lod_1_32_compat"; Dir = $lod1Dir; Lod = 32; SkipGeo = $true; AssetTag = "L" }
+$designPasses += @{ Name = "lod_2"; Dir = $lod2Dir; Lod = 32; SkipGeo = $false; AssetTag = "D" }
 
 # A configuracao suportada nao possui lod_0/M32. Remova residuos de builds
 # anteriores antes do empacotamento para que MAT32.BIN contenha somente LM32.
@@ -1246,9 +1241,32 @@ function Assert-LowLodFaceContract {
     }
 }
 
-Write-Host "=== Etapa 3.05/7: Validar contrato de faces LOD1/LOD2 ==="
+Write-Host "=== Etapa 3.05/7: Validar contratos de faces por geometria ==="
 Assert-LowLodFaceContract -BaseDir $PackageDir -SegmentIds @($segmentsDone)
-Write-Host ("Contrato LOD1/LOD2 OK: segmentos={0}; geometria/UV/familias compartilhadas" -f $segmentsDone.Count)
+Write-Host ("Contrato LOD1 compat OK: segmentos={0}" -f $segmentsDone.Count)
+
+$knownFamilyIds = New-Object 'System.Collections.Generic.HashSet[uint32]'
+$familyCatalog = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json
+foreach ($family in @($familyCatalog.textureFamilies)) {
+    [void]$knownFamilyIds.Add([uint32]$family.id)
+}
+$differentFaceCount = 0
+foreach ($id in @($segmentsDone | Sort-Object -Unique)) {
+    $midCount = Get-GeoFaceCount -GeoPath (Join-Path $PackageDir ("S{0:D3}L.GEO" -f $id))
+    $farCount = Get-GeoFaceCount -GeoPath (Join-Path $PackageDir ("S{0:D3}D.GEO" -f $id))
+    [uint32[]]$farFamilies = @(Get-MatFamilyIds -MatPath (Join-Path $PackageDir ("S{0:D3}DM32.MAT" -f $id)))
+    if ($farCount -le 0 -or $farFamilies.Count -ne $farCount) {
+        throw ("Contrato LOD2 divergente SEG_{0:D3}: GEO={1} DM32={2}" -f $id, $farCount, $farFamilies.Count)
+    }
+    foreach ($familyId in $farFamilies) {
+        if ($familyId -eq 0 -or -not $knownFamilyIds.Contains($familyId)) {
+            throw ("LOD2 SEG_{0:D3}: familyId inexistente {1}" -f $id, $familyId)
+        }
+    }
+    if ($farCount -ne $midCount) { $differentFaceCount++ }
+}
+Write-Host ("Contrato LOD2 OK: segmentos={0} familias={1} facesDiferentesDoLOD1={2}" -f
+    $segmentsDone.Count, $knownFamilyIds.Count, $differentFaceCount)
 
 function Test-GeoMatPayload {
     param(
@@ -1345,7 +1363,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Copy-Item -LiteralPath $trackCollisionPath -Destination (Join-Path $CdDataDir "TCOL.BIN") -Force
 
-Write-Host "=== Etapa 3.5/7: Gerar segmentos draw-ready SDR1 (high + low) ==="
+Write-Host "=== Etapa 3.5/7: Gerar segmentos draw-ready SDR1 (high + mid + far) ==="
 # High mesh SDR (lod_0)
 & $script:sdrScript `
     -DataDir $PackageDir `
@@ -1373,8 +1391,19 @@ if ($lowGeoSample.Count -gt 0) {
         -QuadUvHighTolerance 1024 `
         -CanonicalizeHighToleranceAllFamilies
 }
+& $script:sdrScript `
+    -DataDir $PackageDir `
+    -OutDir $PackageDir `
+    -Lod 32 `
+    -AssetTag "D" `
+    -AllSegments `
+    -SegmentsMapPath $jsonPath `
+    -CanonicalizeQuadUvOrder `
+    -QuadUvEdgeTolerance 256 `
+    -QuadUvHighTolerance 1024 `
+    -CanonicalizeHighToleranceAllFamilies
 
-Write-Host "=== Etapa 3.55/7: Regerar iluminacao Gouraud offline (high + low) ==="
+Write-Host "=== Etapa 3.55/7: Regerar iluminacao Gouraud offline (high + mid + far) ==="
 $trackLightingReportPath = Join-Path $PackageDir "track_lighting_report.json"
 & python $script:trackLightingScript `
     --data-dir $PackageDir `
@@ -1398,7 +1427,7 @@ if (-not (Test-Path -LiteralPath $trackLightingTablePath)) {
 }
 Copy-Item -LiteralPath $trackLightingTablePath -Destination (Join-Path $CdDataDir "TLIT.BIN") -Force
 
-Write-Host "=== Etapa 3.6/7: Gerar blobs runtime RDR1 (high + low) ==="
+Write-Host "=== Etapa 3.6/7: Gerar blobs runtime RDR1 (high + mid + far) ==="
 & $script:rdrScript `
     -DataDir $PackageDir `
     -OutDir $PackageDir `
@@ -1415,6 +1444,13 @@ if ($lowGeoSample.Count -gt 0) {
         -AssetTag "L" `
         -AllSegments
 }
+& $script:rdrScript `
+    -DataDir $PackageDir `
+    -OutDir $PackageDir `
+    -LightingDir $PackageDir `
+    -RequireBakedLighting `
+    -AssetTag "D" `
+    -AllSegments
 
 Write-Host "=== Etapa 3.65/7: Validar contrato de solo SMAP/SFMAP/RDR ==="
 & python $script:validateRuntimeSurfaceContractScript `
@@ -1563,7 +1599,7 @@ Write-Host "=== Etapa 7/7: Empacotar por tipo (*.BIN) incluindo imagens ==="
     -ManifestDir $PackageDir `
     -IncludeTga
 
-Write-Host "=== Etapa 7.1/7: Gerar pack runtime TRKRDR.BIN (high) + TRKRDRL.BIN (low) ==="
+Write-Host "=== Etapa 7.1/7: Gerar packs runtime high + mid + far ==="
 & $script:trkRdrPackScript `
     -DataDir $PackageDir `
     -OutPath (Join-Path $CdDataDir "TRKRDR.BIN") `
@@ -1575,6 +1611,10 @@ if ($lowRdrSample.Count -gt 0) {
         -OutPath (Join-Path $CdDataDir "TRKRDRL.BIN") `
         -AssetTag "L"
 }
+& $script:trkRdrPackScript `
+    -DataDir $PackageDir `
+    -OutPath (Join-Path $CdDataDir "TRKRDRD.BIN") `
+    -AssetTag "D"
 
 Write-Host "=== Limpeza: Remover auxiliares de cd/data ==="
 Remove-CdDataAuxFiles -TargetDirs $targetDirs
@@ -1613,10 +1653,14 @@ $hasGeoBin = Test-Path -LiteralPath (Join-Path $CdDataDir "GEO.BIN")
 $hasRdrBin = Test-Path -LiteralPath (Join-Path $CdDataDir "RDR.BIN")
 $hasTrkRdrBin = Test-Path -LiteralPath (Join-Path $CdDataDir "TRKRDR.BIN")
 $hasTrkRdrLowBin = Test-Path -LiteralPath (Join-Path $CdDataDir "TRKRDRL.BIN")
+$hasTrkRdrFarBin = Test-Path -LiteralPath (Join-Path $CdDataDir "TRKRDRD.BIN")
 $hasTrackLightingBin = Test-Path -LiteralPath (Join-Path $CdDataDir "TLIT.BIN")
 $hasTrackLightingReport = Test-Path -LiteralPath (Join-Path $PackageDir "track_lighting_report.json")
 $trackLightingHighCount = @(Get-ChildItem -LiteralPath $PackageDir -File -Filter "S???.LIT" -ErrorAction SilentlyContinue).Count
 $trackLightingLowCount = @(Get-ChildItem -LiteralPath $PackageDir -File -Filter "S???L.LIT" -ErrorAction SilentlyContinue).Count
+$trackLightingFarCount = @(Get-ChildItem -LiteralPath $PackageDir -File -Filter "S???D.LIT" -ErrorAction SilentlyContinue).Count
+$farGeoCount = @(Get-ChildItem -LiteralPath $PackageDir -File -Filter "S???D.GEO" -ErrorAction SilentlyContinue).Count
+$farRdrCount = @(Get-ChildItem -LiteralPath $PackageDir -File -Filter "S???D.RDR" -ErrorAction SilentlyContinue).Count
 $hasSurfaceFamilyMapBin = Test-Path -LiteralPath (Join-Path $CdDataDir "SFMAP.BIN")
 $hasSegmentCollisionMapBin = Test-Path -LiteralPath (Join-Path $CdDataDir "SCMAP.BIN")
 $hasFaceSurfaceMapBin = Test-Path -LiteralPath (Join-Path $CdDataDir "FSMAP.BIN")
@@ -1660,9 +1704,12 @@ Write-Host ("HAS GEO.BIN       : {0}" -f $hasGeoBin)
 Write-Host ("HAS RDR.BIN       : {0}" -f $hasRdrBin)
 Write-Host ("HAS TRKRDR.BIN    : {0}" -f $hasTrkRdrBin)
 Write-Host ("HAS TRKRDRL.BIN   : {0}" -f $hasTrkRdrLowBin)
+Write-Host ("HAS TRKRDRD.BIN   : {0}" -f $hasTrkRdrFarBin)
+Write-Host ("FAR GEO/RDR       : {0}/{1}" -f $farGeoCount, $farRdrCount)
 Write-Host ("HAS TLIT.BIN      : {0}" -f $hasTrackLightingBin)
 Write-Host ("LIGHT MAPS HIGH   : {0}" -f $trackLightingHighCount)
 Write-Host ("LIGHT MAPS LOW    : {0}" -f $trackLightingLowCount)
+Write-Host ("LIGHT MAPS FAR    : {0}" -f $trackLightingFarCount)
 Write-Host ("HAS LIGHT REPORT  : {0}" -f $hasTrackLightingReport)
 Write-Host ("HAS SFMAP.BIN     : {0}" -f $hasSurfaceFamilyMapBin)
 Write-Host ("HAS SCMAP.BIN     : {0}" -f $hasSegmentCollisionMapBin)
@@ -1675,6 +1722,14 @@ Write-Host ("HAS MAT64.BIN     : {0}" -f $hasMat64Bin)
 Write-Host ("HAS packs manifest: {0}" -f $hasPacksManifest)
 
 $validationErrors = New-Object System.Collections.Generic.List[string]
+if (-not $hasTrkRdrFarBin) { $validationErrors.Add("TRKRDRD.BIN ausente") | Out-Null }
+if ($farGeoCount -lt $expectedCount -or $farRdrCount -lt $expectedCount) {
+    $validationErrors.Add(("LOD2 GEO/RDR insuficiente: esperado={0}, GEO={1}, RDR={2}" -f
+        $expectedCount, $farGeoCount, $farRdrCount)) | Out-Null
+}
+if ($trackLightingFarCount -lt $expectedCount) {
+    $validationErrors.Add(("LIT far insuficiente: esperado={0}, encontrado={1}" -f $expectedCount, $trackLightingFarCount)) | Out-Null
+}
 if ($geoCount -lt $expectedCount) { $validationErrors.Add(("GEO insuficiente: esperado={0}, encontrado={1}" -f $expectedCount, $geoCount)) | Out-Null }
 if ($rdrCount -lt $expectedCount) { $validationErrors.Add(("RDR insuficiente: esperado={0}, encontrado={1}" -f $expectedCount, $rdrCount)) | Out-Null }
 if ($matCount -lt $expectedCount) { $validationErrors.Add(("MAT insuficiente: esperado={0}, encontrado={1}" -f $expectedCount, $matCount)) | Out-Null }
