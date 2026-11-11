@@ -83,27 +83,7 @@ CarSystem::CarSystem(ModelObject* carObj, bool smooth, const Config& config)
     const auto& meshCenters = renderer_->MeshCenters();
     if (wheelRig_.Initialize(*carObj_, isSmooth_, meshCenters.data(), meshCenters.size()))
     {
-        const auto ids = wheelRig_.WheelMeshIds();
-        SRL::Debug::Print(1, 20, "WHEEL fl:%d fr:%d rl:%d rr:%d",
-                          static_cast<int>(ids[0]),
-                          static_cast<int>(ids[1]),
-                          static_cast<int>(ids[2]),
-                          static_cast<int>(ids[3]));
-        const auto wheelCoord = [&](size_t id, int32_t& outX, int32_t& outZ)
-        {
-            outX = 0;
-            outZ = 0;
-            if (id >= meshCenters.size()) return;
-            outX = static_cast<int32_t>(meshCenters[id].X.RawValue() >> 16);
-            outZ = static_cast<int32_t>(meshCenters[id].Z.RawValue() >> 16);
-        };
-        int32_t flx = 0, flz = 0, frx = 0, frz = 0, rlx = 0, rlz = 0, rrx = 0, rrz = 0;
-        wheelCoord(ids[0], flx, flz);
-        wheelCoord(ids[1], frx, frz);
-        wheelCoord(ids[2], rlx, rlz);
-        wheelCoord(ids[3], rrx, rrz);
-        SRL::Debug::Print(1, 21, "WHL xy fl:%d/%d fr:%d/%d", flx, flz, frx, frz);
-        SRL::Debug::Print(1, 22, "WHL xy rl:%d/%d rr:%d/%d", rlx, rlz, rrx, rrz);
+        // Wheel-to-face distance logs used rows 20-22. Camera tune owns them now.
     }
     else
     {

@@ -407,7 +407,9 @@ private:
     {
         kAutoLapTestEnabledBit = 1u << 0,
         kAutoLapInputToggleEnabledBit = 1u << 1,
-        kYHeldPrevBit = 1u << 2
+        kYHeldPrevBit = 1u << 2,
+        kYTuneGestureBit = 1u << 3,
+        kYPressConsumedBit = 1u << 4
     };
 
     bool HasStateFlag(uint8_t bit) const { return (stateFlags_ & bit) != 0u; }
@@ -424,6 +426,10 @@ private:
     void SetAutoLapInputToggleEnabled(bool enabled) { SetStateFlag(kAutoLapInputToggleEnabledBit, enabled); }
     bool YHeldPrev() const { return HasStateFlag(kYHeldPrevBit); }
     void SetYHeldPrev(bool enabled) { SetStateFlag(kYHeldPrevBit, enabled); }
+    bool YTuneGesture() const { return HasStateFlag(kYTuneGestureBit); }
+    void SetYTuneGesture(bool enabled) { SetStateFlag(kYTuneGestureBit, enabled); }
+    bool YPressConsumed() const { return HasStateFlag(kYPressConsumedBit); }
+    void SetYPressConsumed(bool enabled) { SetStateFlag(kYPressConsumedBit, enabled); }
 
     static constexpr int32_t kAutoLapYawBiasDeg = 0;
 
@@ -1054,6 +1060,9 @@ private:
         input.leftHeld = pad_.IsHeld(SRL::Input::Digital::Button::Left);
         input.rightHeld = pad_.IsHeld(SRL::Input::Digital::Button::Right);
         const bool zHeld = pad_.IsHeld(SRL::Input::Digital::Button::Z);
+        const bool upHeld = pad_.IsHeld(SRL::Input::Digital::Button::Up);
+        const bool downHeld = pad_.IsHeld(SRL::Input::Digital::Button::Down);
+        const bool dpadHeld = input.leftHeld || input.rightHeld || upHeld || downHeld;
         const bool xHeld = input.xHeld;
 
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
@@ -1129,49 +1138,61 @@ private:
             input.leftHeld = false;
             input.rightHeld = false;
         }
+        if ((input.yHeld || zHeld) && dpadHeld)
+        {
+            input.leftHeld = false;
+            input.rightHeld = false;
+        }
         if (input.yHeld && !YHeldPrev())
         {
+            SetYTuneGesture(false);
+            SetYPressConsumed(false);
             // Simulation owns the single slSlaveFunc. A track producer job would replace it.
+            // D-pad during this hold belongs to the chase camera, not to Auto Lap.
             const bool toggleTrackSlave =
-                zHeld && context_.trackSystem && !context_.EnableSlaveForSimulation();
+                zHeld && !dpadHeld && context_.trackSystem && !context_.EnableSlaveForSimulation();
             if (toggleTrackSlave)
             {
                 const bool nextSlaveMode = !context_.trackSystem->TrackSlaveModeRequested();
                 context_.trackSystem->SetTrackSlaveMode(nextSlaveMode);
+                SetYPressConsumed(true);
                 if constexpr (kEnableSh2ToggleLogs)
                 {
                     SRL::Debug::Print(1, 18, "TRK SH2 mode:%s   ", nextSlaveMode ? "DUAL" : "SINGLE");
                 }
             }
-            else
+        }
+        if (input.yHeld && dpadHeld) SetYTuneGesture(true);
+        if (!input.yHeld && YHeldPrev())
+        {
+            if (!YPressConsumed() && !YTuneGesture() && AutoLapInputToggleEnabled())
             {
-                if (AutoLapInputToggleEnabled())
-                {
-                    SetAutoLapTestEnabled(!AutoLapTestEnabled());
+                SetAutoLapTestEnabled(!AutoLapTestEnabled());
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-                    SetCameraNpcFocus(false);
+                SetCameraNpcFocus(false);
 #endif
-                    autoLapDriveState_ = {};
-                    AutoLapRouteDomain::ClearAutoLapStartupYawAlignment(autoLapRoute_);
-                    ClearAutoLapNpcRailRoutes();
-                    if (AutoLapTestEnabled())
-                    {
-                        // Camera guidance may have cached a different line.
-                        // Rebuild so the pilot selects the middle PATH line.
-                        AutoLapRouteDomain::ResetAutoLapPendingBuild(autoLapRoute_);
-                    }
-                    else
-                    {
-                        autoLapRoute_.currentOffDeg = 0;
-                        cameraPathRuntime_.SetPrevCarWorldPositionValid(false);
-                        if (!CameraSystem::kPathGuidedChaseEnabled)
-                        {
-                            AutoLapRouteDomain::ReleaseAutoLapRouteStorage(autoLapRoute_);
-                        }
-                    }
-                    SRL::Debug::Print(1, 23, "CAR MOVE:%u", AutoLapTestEnabled() ? 1u : 0u);
+                autoLapDriveState_ = {};
+                AutoLapRouteDomain::ClearAutoLapStartupYawAlignment(autoLapRoute_);
+                ClearAutoLapNpcRailRoutes();
+                if (AutoLapTestEnabled())
+                {
+                    // Camera guidance may have cached a different line.
+                    // Rebuild so the pilot selects the middle PATH line.
+                    AutoLapRouteDomain::ResetAutoLapPendingBuild(autoLapRoute_);
                 }
+                else
+                {
+                    autoLapRoute_.currentOffDeg = 0;
+                    cameraPathRuntime_.SetPrevCarWorldPositionValid(false);
+                    if (!CameraSystem::kPathGuidedChaseEnabled)
+                    {
+                        AutoLapRouteDomain::ReleaseAutoLapRouteStorage(autoLapRoute_);
+                    }
+                }
+                SRL::Debug::Print(1, 23, "CAR MOVE:%u", AutoLapTestEnabled() ? 1u : 0u);
             }
+            SetYTuneGesture(false);
+            SetYPressConsumed(false);
         }
         SetYHeldPrev(input.yHeld);
         return input;
@@ -2944,6 +2965,11 @@ private:
     {
         using SRL::Math::Types::Angle;
         SRL::Scene3D::LoadIdentity();
+        // FOV is 30 degrees, so depth level 3 clips about 3.7 m in front of the eye.
+        // Camera 2 sits near 1.2 m and the asphalt between the eye and the car
+        // was cut off. Level 6 puts that plane at about 0.45 m. The face is
+        // clipped, not deleted: the part still in front of the plane stays.
+        SRL::Scene3D::SetDepthDisplayLevel(6);
         SRL::Scene3D::LookAt(camera.location, camera.lookTarget, Angle::FromDegrees(0.0));
     }
 

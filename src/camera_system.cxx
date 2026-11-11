@@ -1,5 +1,6 @@
 #define DOXYGEN 1
 #include "camera_system.hpp"
+#include "camera_chase_tune.hpp"
 #undef DOXYGEN
 
 #include <algorithm>
@@ -105,8 +106,16 @@ void CameraSystem::ResetToDefaultView()
     smoothedBoomPitchDeg_ = 0;
     state_.viewPitch = Angle::FromDegrees(Fxp::BuildRaw(0));
     // Restore camera 2 baseline before recalculating manual offset.
-    chaseNearOffsetX_ = 0;
-    chaseNearOffsetZ_ = -240;
+    chaseNearOffsetX_ = -2;
+    chaseNearOffsetZ_ = -268;
+    chaseTuneHeightUnits_ = 34;
+    chaseTunePitchDeg_ = 1;
+    chaseTuneOrbitYawDeg_ = 0;
+    dampedGradeTanX100_ = 0;
+    gradeHoldSign_ = 0;
+    gradeHoldFrames_ = 0;
+    gradeSustained_ = 0;
+    smoothedGradeEyeDeltaY_ = 0;
     // Used only by debug view direction path.
     tuning_.targetDistance = Fxp::BuildRaw(120 << 16);
     tuning_.yawStepDeg = 4;
@@ -181,7 +190,7 @@ void CameraSystem::UpdateFromPad(SRL::Input::Digital& pad,
             if (downHeld) --nextOffsetZ;  // tras
             nextOffsetX = std::clamp<int16_t>(nextOffsetX, -120, 120);
             // Keep camera 2 always behind the car (negative Z in local-forward space).
-            nextOffsetZ = std::clamp<int16_t>(nextOffsetZ, -320, -80);
+            nextOffsetZ = std::clamp<int16_t>(nextOffsetZ, -400, -48);
             if (nextOffsetX != chaseNearOffsetX_ || nextOffsetZ != chaseNearOffsetZ_)
             {
                 chaseNearOffsetX_ = nextOffsetX;
@@ -217,7 +226,65 @@ void CameraSystem::UpdateFromPad(SRL::Input::Digital& pad,
     (void)allowCarYawInput;
     cachedCarYawDeg_ = NormalizeYawDeg(carYawDeg);
 
-    if (zHeld_)
+    const bool yHeld = pad.IsHeld(SRL::Input::Digital::Button::Y);
+    const bool chaseDpad = upHeld || downHeld || leftHeld || rightHeld;
+    const bool chaseTune = (chasePreset_ == ChasePreset::ChaseNear) &&
+                           (mode_ != Mode::Cinematic);
+    auto wrapYaw = [](int16_t yaw) -> int16_t
+    {
+        int32_t wrapped = static_cast<int32_t>(yaw) % 360;
+        if (wrapped < 0) wrapped += 360;
+        return static_cast<int16_t>(wrapped);
+    };
+    // Y + d-pad: Mario 64 orbit. The pose stays when the buttons are released.
+    // Up raises the eye and aims up. Down lowers the eye and aims down.
+    // Right swings the eye to the car's right.
+    if (chaseTune && yHeld && !zHeld_)
+    {
+        if (leftHeld) chaseTuneOrbitYawDeg_ = wrapYaw(static_cast<int16_t>(chaseTuneOrbitYawDeg_ + 4));
+        if (rightHeld) chaseTuneOrbitYawDeg_ = wrapYaw(static_cast<int16_t>(chaseTuneOrbitYawDeg_ - 4));
+        if (upHeld)
+        {
+            chaseTunePitchDeg_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseTunePitchDeg_ - 1), -40, 40);
+            chaseTuneHeightUnits_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseTuneHeightUnits_ - 2), -80, 80);
+        }
+        if (downHeld)
+        {
+            chaseTunePitchDeg_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseTunePitchDeg_ + 1), -40, 40);
+            chaseTuneHeightUnits_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseTuneHeightUnits_ + 2), -80, 80);
+        }
+    }
+    // Z + d-pad: dolly and strafe. Up moves closer, down moves farther.
+    if (chaseTune && zHeld_ && !yHeld)
+    {
+        if (upHeld)
+        {
+            chaseNearOffsetZ_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseNearOffsetZ_ + 4), -400, -48);
+        }
+        if (downHeld)
+        {
+            chaseNearOffsetZ_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseNearOffsetZ_ - 4), -400, -48);
+        }
+        if (leftHeld)
+        {
+            chaseNearOffsetX_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseNearOffsetX_ - 2), -80, 80);
+        }
+        if (rightHeld)
+        {
+            chaseNearOffsetX_ = std::clamp<int16_t>(
+                static_cast<int16_t>(chaseNearOffsetX_ + 2), -80, 80);
+        }
+    }
+
+    const bool chaseTranslate = chaseTune && zHeld_ && !yHeld && chaseDpad;
+    if (zHeld_ && !chaseTranslate)
     {
         int16_t newPitch = state_.viewPitchDeg;
         if (upHeld) newPitch -= orbitPitchStepDeg_;
@@ -265,6 +332,7 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
     if (mode_ == Mode::Cinematic)
     {
         lastResolvedCameraLocation_ = cinematicLocation_;
+        PrintCameraHud();
         return lastResolvedCameraLocation_;
     }
 
@@ -272,11 +340,16 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
     UpdateSmoothedCamPitch();
     const Vector3D defaultOffset = ResolvePresetOffsetWorld();
     Vector3D targetCameraLocation = carWorldPosition + defaultOffset;
-    // Keep boom above car + pitch-scaled clearance (Y-down).
+    // Clearance is measured from the road under the eye. On a climb that
+    // road is below the car, and the eye has to be allowed to follow it.
+    Vector3D gradeAnchor = carWorldPosition;
+    if (gradeEyeDeltaY_ != 0)
+    {
+        gradeAnchor.Y = Fxp::BuildRaw(
+            gradeAnchor.Y.RawValue() + (gradeEyeDeltaY_ << 16));
+    }
     targetCameraLocation = CameraSafety::ResolveBoomGuard(
-        targetCameraLocation, carWorldPosition, BoomSafetyConfig(smoothedBoomPitchDeg_));
-    // The mesh-based guard applied by GameLoop is the single authority for
-    // clearance behind the car. Avoid stacking grade-derived hard clamps here.
+        targetCameraLocation, gradeAnchor, BoomSafetyConfig(smoothedBoomPitchDeg_));
 
     const bool allowSmoothing =
         (mode_ != Mode::Orbit) &&
@@ -297,16 +370,22 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
         {
             const int32_t planarBlendRaw = CameraWallImpact::PositionBlendRaw(
                 wallImpactState_, CameraFollowBlendRaw());
-            // Classic Y follow; slightly faster on slope only.
+            // A held slope may catch up. A bump stays on the slow follow.
             int32_t verticalBlendRaw = 16384; // 0.25
-            if (std::abs(static_cast<int>(roadBodyPitchDeg_)) > 2 ||
-                std::abs(static_cast<int>(roadGradeTanX100_)) > 8)
+            const bool heldDecline = (gradeHoldSign_ > 0 && gradeHoldFrames_ >= 6);
+            const bool heldClimb = (gradeHoldSign_ < 0 && gradeHoldFrames_ >= 12);
+            if (gradeSustained_ != 0 || heldDecline || heldClimb)
             {
-                verticalBlendRaw = 26214; // ~0.40 on slope
+                verticalBlendRaw = 32768; // 0.50; the eye slew already limits the step
             }
             constexpr int32_t maxVerticalCarryRaw = 24 << 16;
-            const int32_t verticalCarryRaw = std::clamp<int32_t>(
-                carVerticalDeltaRaw_, -maxVerticalCarryRaw, maxVerticalCarryRaw);
+            int32_t verticalCarryRaw = carVerticalDeltaRaw_;
+            if (gradeSustained_ == 0)
+            {
+                verticalCarryRaw >>= 2;
+            }
+            verticalCarryRaw = std::clamp<int32_t>(
+                verticalCarryRaw, -maxVerticalCarryRaw, maxVerticalCarryRaw);
             const Fxp carriedCameraY = Fxp::BuildRaw(
                 lastResolvedCameraLocation_.Y.RawValue() + verticalCarryRaw);
             lastResolvedCameraLocation_ = Vector3D(
@@ -320,7 +399,7 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
                            targetCameraLocation.Z,
                            planarBlendRaw));
             lastResolvedCameraLocation_ = CameraSafety::ResolveBoomGuard(
-                lastResolvedCameraLocation_, carWorldPosition,
+                lastResolvedCameraLocation_, gradeAnchor,
                 BoomSafetyConfig(smoothedBoomPitchDeg_));
         }
     }
@@ -334,6 +413,7 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
         lastResolvedCameraLocation_.X = Fxp::BuildRaw(cameraXRaw);
         lastResolvedCameraLocation_.Z = Fxp::BuildRaw(cameraZRaw);
     }
+    PrintCameraHud();
     if (debugLogsEnabled_ && chasePreset_ == ChasePreset::ChaseNear)
     {
         SRL::Debug::Print(1, 26, "CAM2 y:%d pit:%d car:%d g:%d",
@@ -343,6 +423,24 @@ Vector3D CameraSystem::CameraLocation(const Vector3D& carWorldPosition) const
                           static_cast<int>(roadGradeTanX100_));
     }
     return lastResolvedCameraLocation_;
+}
+
+void CameraSystem::PrintCameraHud() const
+{
+    const Vector3D& position = lastResolvedCameraLocation_;
+    SRL::Debug::Print(1, 20, "CAM %d %d %d                    ",
+                      static_cast<int>(position.X.As<int32_t>()),
+                      static_cast<int>(position.Y.As<int32_t>()),
+                      static_cast<int>(position.Z.As<int32_t>()));
+    SRL::Debug::Print(1, 21, "ANG %d H %d D %d                 ",
+                      static_cast<int>(chaseTunePitchDeg_),
+                      static_cast<int>(hudEyeY_),
+                      static_cast<int>(hudBehind_));
+    SRL::Debug::Print(1, 22, "YAW %d LAT %d                    ",
+                      static_cast<int>(chaseTuneOrbitYawDeg_),
+                      static_cast<int>(chaseNearOffsetX_));
+    SRL::Debug::Print(1, 24, "Y+seta olha Z+seta anda");
+    SRL::Debug::Print(1, 25, "U/D angulo+altura      ");
 }
 
 Vector3D CameraSystem::ViewDirection() const
@@ -395,6 +493,14 @@ Vector3D CameraSystem::LookTarget(const Vector3D& carWorldPosition, const Vector
         lookAheadUnits = std::clamp<int32_t>(lookAheadUnits, 16, 64);
         if (cfg.lookAhead > lookAheadUnits) lookAheadUnits = cfg.lookAhead;
         lookHeightUnits = static_cast<int32_t>(cfg.lookHeight) + 2;
+        lookHeightUnits += static_cast<int32_t>(chaseTunePitchDeg_);
+        const int32_t orbitYawAbs = ChaseTune::AbsYawDeg(chaseTuneOrbitYawDeg_);
+        if (orbitYawAbs > 0)
+        {
+            const int32_t blend = (orbitYawAbs > 90) ? 90 : orbitYawAbs;
+            lookAheadUnits = lookAheadUnits + ((8 - lookAheadUnits) * blend) / 90;
+            chaseForward = headingForward;
+        }
     }
     else if (chasePreset_ == ChasePreset::ChaseFar)
     {
@@ -514,7 +620,7 @@ CameraSystem::ChasePresetConfig CameraSystem::PresetConfig(ChasePreset preset) c
     case ChasePreset::FirstPerson:
         return ChasePresetConfig{
             0,      // offsetX
-            -28,    // offsetY
+            -8,     // offsetY; the two later lifts land the eye at -24 (~1.2 m)
             40,     // offsetZ (hood / along car forward)
             220,    // lookAhead
             0,      // lookHeight
@@ -544,8 +650,8 @@ CameraSystem::ChasePresetConfig CameraSystem::PresetConfig(ChasePreset preset) c
         return ChasePresetConfig{
             chaseNearOffsetX_,
             -24,    // offsetY (baseline)
-            chaseNearOffsetZ_, // behind car (~-240)
-            120,    // lookAhead
+            chaseNearOffsetZ_, // behind car (HUD D 268)
+            48,     // lookAhead
             -28,    // lookHeight
             0,      // viewPitchDeg
             45,     // pitchFollowX100
@@ -766,12 +872,24 @@ void CameraSystem::ApplyLocalPitchYZ(int32_t pitchDeg, Fxp& ioOffY, Fxp& ioOffZ)
 Vector3D CameraSystem::ResolveLocalOffsetWorld(int32_t offsetXUnits,
                                                int32_t offsetYUnits,
                                                int32_t offsetZUnits,
-                                               int32_t pitchDeg) const
+                                               int32_t pitchDeg,
+                                               int32_t orbitYawDeg) const
 {
     Fxp offX = Fxp::BuildRaw(offsetXUnits * (1 << 16));
     Fxp offY = Fxp::BuildRaw(offsetYUnits * (1 << 16));
     Fxp offZ = Fxp::BuildRaw(offsetZUnits * (1 << 16));
     ApplyLocalPitchYZ(pitchDeg, offY, offZ);
+    if (orbitYawDeg != 0)
+    {
+        const int32_t yawNorm = NormalizeYawDeg(orbitYawDeg);
+        const Angle yaw = Angle::FromDegrees(Fxp::BuildRaw(yawNorm << 16));
+        const Fxp s = SRL::Math::Trigonometry::Sin(yaw);
+        const Fxp c = SRL::Math::Trigonometry::Cos(yaw);
+        const Fxp x = offX;
+        const Fxp z = offZ;
+        offX = (x * c) + (z * s);
+        offZ = (z * c) - (x * s);
+    }
 
     const Vector3D forward = smoothedHeadingForwardWorld_;
     const Vector3D right(Fxp::BuildRaw(-forward.Z.RawValue()),
@@ -856,16 +974,14 @@ Vector3D CameraSystem::ResolvePresetOffsetWorld() const
     if (chasePreset_ == ChasePreset::ChaseNear)
     {
         offsetYUnits -= 12;
+        offsetYUnits += static_cast<int32_t>(chaseTuneHeightUnits_);
     }
     offsetYUnits -= static_cast<int32_t>(cfg.baseBoomLift);
-
-    // Do not stack additional grade/pitch lifts. Boom rotation supplies the
-    // mild arcade attitude; the mesh guard owns actual road clearance.
 
     const int32_t yMin =
         (chasePreset_ == ChasePreset::ChaseFar) ? -200 :
         (chasePreset_ == ChasePreset::FirstPerson) ? -64 : -120;
-    const int32_t yMax = 20;
+    const int32_t yMax = (chasePreset_ == ChasePreset::ChaseNear) ? 40 : 20;
     offsetYUnits = std::clamp<int32_t>(offsetYUnits, yMin, yMax);
 
     if (chasePreset_ == ChasePreset::FirstPerson)
@@ -878,7 +994,7 @@ Vector3D CameraSystem::ResolvePresetOffsetWorld() const
     }
     else
     {
-        offsetZUnits = std::clamp<int32_t>(offsetZUnits, -320, -80);
+        offsetZUnits = std::clamp<int32_t>(offsetZUnits, -400, -48);
     }
     if (chasePreset_ != ChasePreset::FirstPerson)
     {
@@ -887,6 +1003,52 @@ Vector3D CameraSystem::ResolvePresetOffsetWorld() const
 
     // Boom pitch already reduced in UpdateSmoothedCamPitch (fraction of road).
     // Full body pitch here lifted the rear boom into a tower on declines.
-    const int32_t pitchDeg = static_cast<int32_t>(smoothedBoomPitchDeg_) * kCamPitchSign;
-    return ResolveLocalOffsetWorld(offsetXUnits, offsetYUnits, offsetZUnits, pitchDeg);
+    if (chasePreset_ == ChasePreset::ChaseNear)
+    {
+        const ChaseTune::Eye eye = ChaseTune::Place(
+            offsetXUnits, offsetYUnits, offsetZUnits, 0);
+        offsetXUnits = eye.x;
+        offsetYUnits = eye.y;
+        offsetZUnits = eye.z;
+    }
+    const int32_t orbitYawDeg = (chasePreset_ == ChasePreset::ChaseNear)
+        ? static_cast<int32_t>(chaseTuneOrbitYawDeg_)
+        : 0;
+    gradeEyeDeltaY_ = 0;
+    if (chasePreset_ != ChasePreset::FirstPerson)
+    {
+        // Vertical offset only. Rotating this long boom by the same angle
+        // stacks a second lift and tips the framing.
+        const int32_t alongBehind = ChaseTune::AlongBehindUnits(
+            offsetXUnits, offsetZUnits, orbitYawDeg);
+        ChaseTune::GradeDamper damper{};
+        damper.tanX100 = dampedGradeTanX100_;
+        damper.sign = gradeHoldSign_;
+        damper.holdFrames = gradeHoldFrames_;
+        damper.sustained = gradeSustained_;
+        damper = ChaseTune::StepGradeDamper(
+            damper, static_cast<int32_t>(roadGradeTanX100_));
+        dampedGradeTanX100_ = static_cast<int16_t>(
+            ChaseTune::Clamp(damper.tanX100, -100, 100));
+        gradeHoldSign_ = static_cast<int8_t>(damper.sign);
+        gradeHoldFrames_ = static_cast<uint8_t>(damper.holdFrames);
+        gradeSustained_ = static_cast<uint8_t>(damper.sustained);
+        const int32_t desiredGradeY = ChaseTune::GradeEyeDeltaY(
+            ChaseTune::CameraGradeTanX100(damper), alongBehind);
+        // Two units per frame. A held slope still reaches the same height.
+        // A seam or bump can no longer spend that correction in one frame.
+        smoothedGradeEyeDeltaY_ = ChaseTune::SlewToward(
+            smoothedGradeEyeDeltaY_, desiredGradeY, 2);
+        gradeEyeDeltaY_ = smoothedGradeEyeDeltaY_;
+        offsetYUnits += gradeEyeDeltaY_;
+        offsetYUnits = std::clamp<int32_t>(offsetYUnits, -240, 200);
+    }
+    hudEyeY_ = offsetYUnits;
+    hudBehind_ = (offsetZUnits < 0) ? -offsetZUnits : offsetZUnits;
+
+    const int32_t pitchDeg = (chasePreset_ == ChasePreset::FirstPerson)
+        ? static_cast<int32_t>(smoothedBoomPitchDeg_) * kCamPitchSign
+        : 0;
+    return ResolveLocalOffsetWorld(offsetXUnits, offsetYUnits, offsetZUnits,
+                                   pitchDeg, orbitYawDeg);
 }

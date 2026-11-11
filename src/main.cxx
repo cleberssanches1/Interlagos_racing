@@ -1229,7 +1229,7 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
     cameraSystem.SetDebugLogsEnabled(false);
     // Rigid + speed-scaled follow blend: camera keeps pace with the car (see CameraFollowBlendRaw).
     cameraSystem.SetChaseResponsePreset(CameraSystem::ChaseResponsePreset::Rigid);
-    cameraSystem.SetChaseNearFollowDistance(320);
+    cameraSystem.SetChaseNearFollowDistance(268);
 
     const char* const* carPaths = selection.car->paths;
     const size_t carPathCount = selection.car->pathCount;
@@ -1378,7 +1378,7 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
     if (trackSystemReady)
     {
         // Keep camera 2 far enough from the car for track visibility tests.
-        cameraSystem.SetChaseNearFollowDistance(320);
+        cameraSystem.SetChaseNearFollowDistance(268);
     }
 
     auto sbaBootstrap = LoadSbaShadowBootstrapAssetsIfEnabled(renderCar);
@@ -1714,7 +1714,7 @@ int GameApp::Run()
     if (renderTrack && trackSystemReady)
     {
         // Keep camera 2 far enough from the car for track visibility tests.
-        cameraSystem.SetChaseNearFollowDistance(320);
+        cameraSystem.SetChaseNearFollowDistance(268);
     }
     if (renderCar && loadCarAfterTrack)
     {
@@ -1806,7 +1806,7 @@ int GameApp::Run()
     {
         // Camera 2 calibration baseline requested:
         // CAM2 off x:0 y:-20 z:-144
-        constexpr int16_t kCam2BehindUnits = 320;
+        constexpr int16_t kCam2BehindUnits = 268;
         // Rigid + speed-scaled follow blend: camera keeps pace with the car (see CameraFollowBlendRaw).
     cameraSystem.SetChaseResponsePreset(CameraSystem::ChaseResponsePreset::Rigid);
         cameraSystem.SetChaseNearFollowDistance(kCam2BehindUnits);

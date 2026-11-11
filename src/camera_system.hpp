@@ -185,7 +185,9 @@ private:
     Vector3D ResolveLocalOffsetWorld(int32_t offsetXUnits,
                                      int32_t offsetYUnits,
                                      int32_t offsetZUnits,
-                                     int32_t pitchDeg) const;
+                                     int32_t pitchDeg,
+                                     int32_t orbitYawDeg) const;
+    void PrintCameraHud() const;
     CameraSafety::Config BoomSafetyConfig(int32_t pitchDeg) const;
     // Retained as a passive helper for A/B rollback; chase runtime now uses
     // the mesh surface guard as its single road-clearance authority.
@@ -236,8 +238,23 @@ private:
     int16_t orbitYawStepDeg_ = 4;
     int16_t orbitPitchStepDeg_ = 2;
     int16_t orbitPitchLimitDeg_ = 40;
-    int16_t chaseNearOffsetX_ = 0;
-    int16_t chaseNearOffsetZ_ = -240;
+    int16_t chaseNearOffsetX_ = -2;
+    int16_t chaseNearOffsetZ_ = -268;
+    // Y-down. Positive height lowers the eye. Positive pitch aims lower.
+    // Tuned from the on-track HUD: ANG 1, eye H -38, D 268, LAT -2.
+    int16_t chaseTuneHeightUnits_ = 34;
+    int16_t chaseTunePitchDeg_ = 1;
+    int16_t chaseTuneOrbitYawDeg_ = 0;
+    mutable int32_t hudEyeY_ = -38;
+    mutable int32_t hudBehind_ = 268;
+    // Grade shift already applied to the eye (Y-down). Decline is negative.
+    mutable int32_t gradeEyeDeltaY_ = 0;
+    // Applied eye shift. Slews toward the slope target so a bump cannot snap it.
+    mutable int32_t smoothedGradeEyeDeltaY_ = 0;
+    mutable int16_t dampedGradeTanX100_ = 0;
+    mutable int8_t gradeHoldSign_ = 0;
+    mutable uint8_t gradeHoldFrames_ = 0;
+    mutable uint8_t gradeSustained_ = 0;
     uint8_t chaseNearCalibRepeatFrames_ = 0;
     ChaseResponsePreset chaseResponsePreset_ = ChaseResponsePreset::Loose;
     bool debugLogsEnabled_ = false;

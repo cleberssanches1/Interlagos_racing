@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diagnóstico de Desempenho — Interlagos Racing (vídeo 106 s)</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --border:#2d3646;
+    --txt:#e6edf3; --muted:#8b98a9; --accent:#4cc9f0; --amber:#fbbf24;
+    --red:#f87171; --green:#4ade80; --violet:#c084fc; --cyan:#22d3ee;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:"Segoe UI",Roboto,Arial,sans-serif;line-height:1.55;padding:28px 22px 60px}
+  .wrap{max-width:1180px;margin:0 auto}
+  header{border-left:4px solid var(--accent);padding-left:16px;margin-bottom:8px}
+  h1{font-size:26px;font-weight:650}
+  .subtitle{color:var(--muted);font-size:14px;margin-top:6px}
+  .meta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 26px}
+  .chip{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:12.5px;color:var(--muted)}
+  .chip b{color:var(--txt)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:26px}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+  .kpi .v{font-size:24px;font-weight:700}
+  .kpi .l{font-size:12px;color:var(--muted);margin-top:3px}
+  .kpi.bad .v{color:var(--red)}
+  .kpi.warn .v{color:var(--amber)}
+  .kpi.ok .v{color:var(--green)}
+  .kpi.accent .v{color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .card h2{font-size:16px;font-weight:650;margin-bottom:4px}
+  .card .desc{font-size:12.5px;color:var(--muted);margin-bottom:12px}
+  .canvas-box{position:relative;height:320px}
+  .full{grid-column:1/-1}
+  section.block{margin-top:30px}
+  section.block > h2{font-size:19px;font-weight:650;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:16px}
+  ol.bottleneck{list-style:none;counter-reset:bn}
+  ol.bottleneck li{counter-increment:bn;position:relative;background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--red);border-radius:10px;padding:14px 16px 14px 56px;margin-bottom:12px}
+  ol.bottleneck li.mid{border-left-color:var(--amber)}
+  ol.bottleneck li.low{border-left-color:var(--violet)}
+  ol.bottleneck li.once{border-left-color:var(--muted)}
+  ol.bottleneck li::before{content:counter(bn);position:absolute;left:16px;top:14px;width:26px;height:26px;border-radius:50%;background:var(--panel2);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+  ol.bottleneck b{display:block;margin-bottom:3px}
+  ol.bottleneck .tag{display:inline-block;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;border-radius:5px;padding:2px 8px;margin-left:8px;vertical-align:middle}
+  .tag.fixed{background:#3b1d1d;color:var(--red)}
+  .tag.var{background:#3a2e12;color:var(--amber)}
+  .tag.effect{background:#2a1d3b;color:var(--violet)}
+  .tag.once{background:#22262c;color:var(--muted)}
+  ol.bottleneck p{font-size:13px;color:#c3cdd8}
+  code{background:#0b0f14;border:1px solid var(--border);border-radius:5px;padding:1px 6px;font-size:12px;color:#a5d6ff;font-family:Consolas,monospace}
+  .chain{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;font-size:13.5px}
+  .chain .step{display:flex;gap:12px;align-items:flex-start}
+  .chain .arrow{color:var(--accent);font-weight:700;padding:10px 0 10px 2px}
+  .chain .node{flex:1;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+  .chain .node .t{font-weight:650;font-size:13px}
+  .chain .node .d{color:var(--muted);font-size:12px;margin-top:2px}
+  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.cols2{grid-template-columns:1fr}.chain{flex-direction:column}}
+  .listbox{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .listbox h3{font-size:14px;margin-bottom:10px}
+  .listbox ul{list-style:none}
+  .listbox li{font-size:13px;padding:6px 0;border-bottom:1px dashed #232b38;display:flex;gap:9px;align-items:flex-start}
+  .listbox li:last-child{border-bottom:none}
+  .listbox .x{color:var(--green);font-weight:700}
+  .listbox .n{color:var(--amber);font-weight:700}
+  footer{margin-top:34px;color:var(--muted);font-size:12px;border-top:1px solid var(--border);padding-top:14px}
+  .chart-fallback{display:none;color:var(--red);font-size:13px;padding:40px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Diagnóstico de Desempenho — Interlagos Racing</h1>
+    <div class="subtitle">Análise de telemetria de vídeo da sessão de corrida &nbsp;·&nbsp; painel <code>SRL::Debug::Print(0, …)</code> (game_loop_system.hpp, linhas 10–18)</div>
+  </header>
+
+  <div class="meta">
+    <span class="chip">Vídeo: <b>106 s</b> · 30 fps de gravação</span>
+    <span class="chip">Cortes: <b>a cada 4 s</b> + zoom 2× em todas as linhas do painel</span>
+    <span class="chip">Classificação: <b>diagnosis</b> (sem edição de código)</span>
+    <span class="chip">facesPk: <b>602</b> (constante)</span>
+    <span class="chip">Memória: <b>H78 / L838 / C2390 KiB</b> · V1 free 262–315 K (estável)</span>
+    <span class="chip">d60: <b>100%</b> do vídeo todo</span>
+    <span class="chip">Slave: <b>W:0 · K:0 · D:60 C:60 · A:1</b></span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi bad"><div class="v">19–20 fps</div><div class="l">Teto real (AC 35–48 ms + SY 17 ms ≈ 52 ms/quadro)</div></div>
+    <div class="kpi warn"><div class="v">13 → 41 ms</div><div class="l">Track Render (TR) durante churn de texturas (~3×)</div></div>
+    <div class="kpi warn"><div class="v">17 → 0</div><div class="l">Slots do pool reutilizável 64-bit (BEL q) esgotado</div></div>
+    <div class="kpi accent"><div class="v">20 → 36 ms</div><div class="l">Pico do Slave (SL-S) no mesmo gatilho — efeito colateral</div></div>
+    <div class="kpi ok"><div class="v">1 evento</div><div class="l">STALL TR vb9 pf1 ≈ 150 ms (pontual: leitura de CD/prefetch)</div></div>
+    <div class="kpi bad"><div class="v">100%</div><div class="l">d60 — nenhum quadro entra no orçamento de 60 Hz</div></div>
+  </div>
+
+  <div class="grid" id="charts">
+    <div class="card full">
+      <h2>1 · Tempo de quadro por janela (F pico e média, ms) e FPS</h2>
+      <div class="desc">Janelas de corte a cada 4 s. Linhas horizontais: orçamento de 16,7 ms (60 Hz) e 33,3 ms (30 Hz). O pico de 78 ms em t=76 s está ligado ao churn de texturas (ver gráfico 3 e 5).</div>
+      <div class="canvas-box"><canvas id="c_frame"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Composição do custo basal do Master (AC + SY, ms)</h2>
+      <div class="desc">AC = tempo útil do Master; SY ≈ 1 vblank fixo de <code>Synchronize()</code>. A soma já estoura o orçamento de 60 Hz mesmo nas janelas “boas” → teto de ~19–20 fps.</div>
+      <div class="canvas-box"><canvas id="c_master"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>3 · Envelope do Track Render (TR = ST + DR + gap não medido)</h2>
+      <div class="desc">A parte <b>rosa</b> é o trecho hoje invisível (TR − ST − DR): admissões/working-set/reciclagem de texturas entre stream e draw. ST e DR quase não mudam; o gap saltou de ~0/6 para 12–19 ms.</div>
+      <div class="canvas-box"><canvas id="c_track"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>4 · Churn de texturas 64-bit (BEL)</h2>
+      <div class="desc">Barras: slots livres do pool reutilizável (q). Linhas: texturas novas (fresh64) e reusadas (reuse64). O pool é esgotado até 0 nas janelas ruins — assinatura do gatilho do crescimento do TR.</div>
+      <div class="canvas-box"><canvas id="c_bel"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>5 · Slave (SL-S, pico em ms)</h2>
+      <div class="desc">O Slave dobra no mesmo gatilho, mas não é causa: W:0 (master nunca esperou), K:0, C/D 60/60, A:1. Ele já está a ~2 vblanks de trabalho quando o Master está em 3 — próximo gargalo se o churn crescer.</div>
+      <div class="canvas-box"><canvas id="c_slave"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>6 · Covariância AC × TR (por janela)</h2>
+      <div class="desc">O ponto t=76 s (AC 68, TR 41) e o cluster “bom” no canto inferior esquerdo mostram que a oscilação do Master acompanha o track render — e não NPCs, carro ou HUD.</div>
+      <div class="canvas-box"><canvas id="c_scatter"></canvas></div>
+    </div>
+  </div>
+
+  <section class="block">
+    <h2>Onde estão os gargalos (ordem de impacto)</h2>
+    <ol class="bottleneck">
+      <li>
+        <b>Custo basal do Master já estouraria 60 fps e impede ~45+ fps <span class="tag fixed">fixo</span></b>
+        <p>AC tem pico de 34–48 ms (~2–2,9 vblanks) e SY consome ~17 ms fixos por quadro (1 vblank de sync de apresentação). 35 + 17 ≈ 52 ms → teto de ~19–20 fps mesmo sem oscilação. <code>d60:100%</code> o vídeo inteiro confirma; d30 oscila 3–95%.</p>
+      </li>
+      <li class="mid">
+        <b>A fase que cresce com a oscilação de FPS é o track render (TR) <span class="tag var">variável</span></b>
+        <p>TR vai de 13 para 36–41 ms em covariância com AC (34→68) e com a queda de FPS (29→20). O gatilho aparece em BEL: fresh64 3–4, reuse64 6–11 e o pool <code>q</code> esgotado até 0. ST e DR quase não mudam — o tempo extra (~+18 ms) nasce no trecho do envelope TR hoje não medido (admissões/working-set/reciclagem entre stream e draw).</p>
+      </li>
+      <li class="low">
+        <b>O Slave dobra de tempo no mesmo gatilho — mas não é causa <span class="tag effect">efeito colateral</span></b>
+        <p>SL-S sobe de 16–20 para 31–36 ms nas mesmas janelas de churn, porém W:0, K:0 e C:60/D:60/A:1 — o Slave acompanhava o Master em todas as janelas. Alerta: já a ~2 vblanks de trabalho quando o Master está em 3 — próximo gargalo se o churn continuar crescendo.</p>
+      </li>
+      <li class="once">
+        <b>Spike isolado de ~150 ms no TrackRender (evento único) <span class="tag once">pontual</span></b>
+        <p><code>STALL TR vb9 pf1</code>: um quadro cuja fase TrackRender durou 9 vblanks (~150 ms) com 1 prefetch build. Ev2 + nenhum F:99 no período → provável leitura de CD/construção de prefetch da primeira passagem. Registra-se, mas não explica a oscilação.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="block">
+    <h2>Cadeia de causa (inferida)</h2>
+    <div class="chain" style="display:flex;gap:10px;align-items:stretch">
+      <div class="node"><div class="t">1 · Working-set oscila</div><div class="d">carro parado / perto da largada — gravação essencialmente idle, custo observado é o floor idle</div></div>
+      <div class="arrow">➜</div>
+      <div class="node"><div class="t">2 · Evicção/reentrada pool 64-bit</div><div class="d">q: 17 → 0, fresh64 3–4, reuse64 6–11 (thrash com LOD/ângulo oscilando — inferência, não concluída)</div></div>
+      <div class="arrow">➜</div>
+      <div class="node" style="border-color:var(--amber)"><div class="t">3 · Gap do TR cresce 13 → 41 ms</div><div class="d">trecho não medido do envelope do track render explode ~3×</div></div>
+      <div class="arrow">➜</div>
+      <div class="node" style="border-color:var(--red)"><div class="t">4 · Frame 35 → 49–78 ms</div><div class="d">FPS cai 28 → 20; o Slave consome a nova janela no mesmo trigger e seu pico dobra (31–36 ms)</div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Eliminados × Pendências</h2>
+    <div class="cols2">
+      <div class="listbox">
+        <h3>❌ O que ficou eliminado (observado)</h3>
+        <ul>
+          <li><span class="x">✕</span> Explosão de faces — <code>facesPk 602</code> constante em todo o vídeo</li>
+          <li><span class="x">✕</span> Fim de memória — FREE H/L/C e V1 free estáveis</li>
+          <li><span class="x">✕</span> Pressão de slots VDP1</li>
+          <li><span class="x">✕</span> Esperas por Slave — <code>W:0</code> (master nunca esperou)</li>
+          <li><span class="x">✕</span> Despachos adiados — <code>K:0</code>; C:60/D:60/A:1</li>
+          <li><span class="x">✕</span> NPCs (NP 4–9), carro (CAR 6–8), HUD (5), IN 0, FN 0, UN 0</li>
+        </ul>
+      </div>
+      <div class="listbox">
+        <h3>⏳ Próximos passos (janela estreita, sem mudança de ownership)</h3>
+        <ul>
+          <li><span class="n">1</span> Expor o <b>“gap” do TR</b> (<code>TR − ST − DR</code>) na linha 12 do painel — o trecho que cresce e está invisível (contador passivo, provável <code>frameTicksThisFrame</code>)</li>
+          <li><span class="n">2</span> Registrar em janela a mesma frame se TR alta coincide com SL alto — pacote passivo de “correlação de churn” (famílias de textura entrando/saindo quando q cai a 0)</li>
+          <li><span class="n">3</span> Somente depois: política testável em host (admissão/reuso da pool 64-bit ou <code>steadyPlanSkipFrames</code>) — por enquanto sem evidência para mover nada entre SH2</li>
+        </ul>
+        <h3 style="margin-top:16px">⚠️ Vale validação no emulador</h3>
+        <ul>
+          <li><span class="n">a</span> Confirmar onde vão os ~18 ms extras do TR (contrário do gap)</li>
+          <li><span class="n">b</span> Verificar se o churn persiste em andamento real de carro (esta gravação é o floor idle)</li>
+          <li><span class="n">c</span> Confirmar que o evento pf1 (~150 ms) não se repete em laps seguintes (CD cold/warm)</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Fonte: <code>diagnóstico_perfornace_jogo_corrida.txt</code> · Janelas de corte: 0, 16, 36, 56 s, faixa 60–72 s (média 27,5), 76, 96 e 104 s ·
+    Picos independentes podem vir de quadros diferentes da janela — valores não devem ser somados entre colunas; covariância foi usada janela a janela. ·
+    Gráficos: Chart.js (CDN) — requer conexão para renderizar.
+  </footer>
+</div>
+
+<div class="chart-fallback" id="fallback" style="position:fixed;inset:0;background:var(--bg);z-index:9">
+  Não foi possível carregar o Chart.js (CDN). Verifique a conexão com a internet e recarregue a página.
+</div>
+
+<script>
+(function(){
+  if (typeof Chart === "undefined") { document.getElementById("fallback").style.display="block"; return; }
+
+  const T = ["0s","16s","36s","56s","60–72s","76s","96s","104s"];
+  const C = {
+    accent:"#4cc9f0", amber:"#fbbf24", red:"#f87171", green:"#4ade80",
+    violet:"#c084fc", cyan:"#22d3ee", muted:"#5b6675", grid:"#222b38"
+  };
+
+  Chart.defaults.color = "#8b98a9";
+  Chart.defaults.font.family = '"Segoe UI",Roboto,Arial,sans-serif';
+  Chart.defaults.font.size = 11;
+
+  function base(o){
+    return Object.assign({
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:"index",intersect:false},
+      plugins:{
+        legend:{labels:{usePointStyle:true,boxWidth:8,boxHeight:8,padding:14}},
+        tooltip:{backgroundColor:"#0b0f14",borderColor:"#2d3646",borderWidth:1,padding:10}
+      },
+      scales:{
+        x:{grid:{color:C.grid}},
+        y:{beginAtZero:true,grid:{color:C.grid}}
+      }
+    }, o);
+  }
+  function msAxis(label){ return {beginAtZero:true,grid:{color:C.grid},title:{display:true,text:label||""}}; }
+
+  const lineStyle = {tension:.3,pointRadius:4,pointHoverRadius:6,spanGaps:false,borderWidth:2.5};
+  const dash = (color,d,bw)=>({borderColor:color,borderDash:d,borderWidth:bw||1.5,pointRadius:0,fill:false});
+  const budget60 = {label:"60 Hz = 16,7 ms",...dash(C.red,[6,5],1.5),data:T.map(()=>16.7)};
+  const budget30 = {label:"30 Hz = 33,3 ms",...dash(C.amber,[6,5],1.5),data:T.map(()=>33.3)};
+
+  // 1 — Frame time + FPS
+  new Chart(document.getElementById("c_frame"), base({
+    data:{labels:T,datasets:[
+      {type:"bar",label:"F — pico de frame (ms)",data:[62,49,47,49,47,78,47,62],backgroundColor:"rgba(248,113,113,.55)",borderColor:C.red,borderWidth:1,borderRadius:4,yAxisID:"y"},
+      {type:"line",label:"ms média da janela",data:[50.0,38.9,35.3,33.9,36.0,49.2,40.0,40.0],borderColor:C.amber,backgroundColor:C.amber,...lineStyle,yAxisID:"y"},
+      {type:"line",label:"FPS (eixo dir.)",data:[20.0,25.0,28.3,29.5,27.5,20.3,25.0,25.0],borderColor:C.cyan,backgroundColor:C.cyan,...lineStyle,yAxisID:"y1"},
+      budget60, budget30
+    ]},
+    scales:{
+      x:{grid:{color:C.grid}},
+      y:msAxis("ms por quadro"),
+      y1:{beginAtZero:true,position:"right",max:40,grid:{drawOnChartArea:false},title:{display:true,text:"FPS"}}
+    }
+  }));
+
+  // 2 — Master AC + SY
+  new Chart(document.getElementById("c_master"), base({
+    data:{labels:T,datasets:[
+      {type:"bar",label:"AC — tempo útil (ms)",data:[48,37,35,34,null,68,38,54],backgroundColor:"rgba(76,201,240,.6)",borderColor:C.accent,borderWidth:1,borderRadius:4,stack:"s"},
+      {type:"bar",label:"SY — sincronismo fixo (ms)",data:[17,17,16,15,null,17,18,18],backgroundColor:"rgba(139,152,169,.55)",borderColor:C.muted,borderWidth:1,borderRadius:4,stack:"s"},
+      budget60, budget30
+    ]},
+    scales:{x:{grid:{color:C.grid}},y:msAxis("ms (empilhado: AC + SY)")}
+  }));
+
+  // 3 — Track render TR = ST + DR + gap
+  const gap = [1,6,0,0,null,19,12,9];
+  new Chart(document.getElementById("c_track"), base({
+    data:{labels:T,datasets:[
+      {type:"bar",label:"ST — stream/working-set (ms)",data:[11,10,8,8,null,11,10,10],backgroundColor:"rgba(34,211,238,.45)",borderColor:C.cyan,borderWidth:1,borderRadius:4,stack:"s"},
+      {type:"bar",label:"DR — RenderVisibleSegmentOrder (ms)",data:[11,14,14,14,null,11,14,14],backgroundColor:"rgba(74,222,128,.45)",borderColor:C.green,borderWidth:1,borderRadius:4,stack:"s"},
+      {type:"bar",label:"GAP não medido (TR−ST−DR, ms)",data:gap,backgroundColor:"rgba(248,113,113,.6)",borderColor:C.red,borderWidth:1,borderRadius:4,stack:"s"},
+      {type:"line",label:"TR total (pico)",data:[23,20,13,13,null,41,36,33],borderColor:"#fff",backgroundColor:"#fff",...lineStyle,pointRadius:3}
+    ]},
+    scales:{x:{grid:{color:C.grid}},y:msAxis("ms")}
+  }));
+
+  // 4 — BEL textures
+  new Chart(document.getElementById("c_bel"), base({
+    data:{labels:T,datasets:[
+      {type:"bar",label:"q — slots livres do pool (un.)",data:[10,14,17,1,5.5,0,11,7],backgroundColor:(ctx)=>ctx.raw===0?"rgba(248,113,113,.85)":"rgba(251,191,36,.6)",borderColor:C.amber,borderWidth:1,borderRadius:4,yAxisID:"y"},
+      {type:"line",label:"fresh64 — novas texturas",data:[0,0,0,0,3,4,0,0],borderColor:C.red,backgroundColor:C.red,...lineStyle,yAxisID:"y1"},
+      {type:"line",label:"reuse64 — texturas reusadas",data:[2,2,2,2,6,6,4,9],borderColor:C.violet,backgroundColor:C.violet,...lineStyle,yAxisID:"y1"}
+    ]},
+    scales:{
+      x:{grid:{color:C.grid}},
+      y:msAxis("slots livres (q)"),
+      y1:{beginAtZero:true,position:"right",grid:{drawOnChartArea:false},title:{display:true,text:"texturas/frame"}}
+    }
+  }));
+
+  // 5 — Slave
+  new Chart(document.getElementById("c_slave"), base({
+    data:{labels:T,datasets:[
+      {type:"line",label:"SL-S — pico do Slave (ms)",data:[16,20,20,18,null,31,36,20],borderColor:C.violet,backgroundColor:"rgba(192,132,252,.15)",fill:true,...lineStyle},
+      {type:"line",label:"~2 vblanks (33,3 ms)",...dash(C.amber,[4,4]),data:T.map(()=>33.3)},
+      {type:"line",label:"~1 vblank (16,7 ms)",...dash(C.muted,[4,4]),data:T.map(()=>16.7)}
+    ]},
+    scales:{x:{grid:{color:C.grid}},y:msAxis("ms")}
+  }));
+
+  // 6 — scatter AC x TR
+  const pts = [
+    {x:48,y:23,t:"0s"},{x:37,y:20,t:"16s"},{x:35,y:13,t:"36s"},{x:34,y:13,t:"56s"},
+    {x:68,y:41,t:"76s"},{x:38,y:36,t:"96s"},{x:54,y:33,t:"104s"}
+  ];
+  const labelPlugin = {
+    id:"ptLabel",
+    afterDatasetsDraw(chart){
+      const {ctx} = chart;
+      const meta = chart.getDatasetMeta(0);
+      if (meta.hidden) return;
+      ctx.save(); ctx.font="10px Segoe UI"; ctx.fillStyle="#8b98a9"; ctx.textAlign="center";
+      meta.data.forEach((p,i)=>{ ctx.fillText(pts[i].t, p.x, p.y-8); });
+      ctx.restore();
+    }
+  };
+  new Chart(document.getElementById("c_scatter"), Object.assign(base({
+    data:{datasets:[{
+      label:"janela (AC → TR)",data:pts,
+      backgroundColor:(ctx)=>ctx.raw && ctx.raw.t==="76s"?"rgba(248,113,113,.9)":"rgba(76,201,240,.7)",
+      borderColor:"#fff",borderWidth:1,pointRadius:6,pointHoverRadius:8
+    }]},
+    scales:{
+      x:{min:30,max:75,grid:{color:C.grid},title:{display:true,text:"AC — tempo útil do Master (ms)"}},
+      y:{min:8,max:48,grid:{color:C.grid},title:{display:true,text:"TR — track render (ms)"}}
+    }
+  }),{plugins:{legend:{labels:{usePointStyle:true,boxWidth:8,boxHeight:8,padding:14}}})),[labelPlugin]);
+})();
+</script>
+</body>
+</html>

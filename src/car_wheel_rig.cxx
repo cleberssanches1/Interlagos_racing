@@ -613,12 +613,6 @@ void CarWheelRig::ClassifyWheels(const std::array<size_t, 4>& meshIds,
         const size_t rr = r0Left ? r1 : r0;
         const std::array<size_t, 4> mapped{fl, fr, rl, rr};
 
-        SRL::Debug::Print(1, 24, "WHL size f:%u/%u r:%u/%u",
-                          static_cast<unsigned>(localIds[fl]),
-                          static_cast<unsigned>(localIds[fr]),
-                          static_cast<unsigned>(localIds[rl]),
-                          static_cast<unsigned>(localIds[rr]));
-
         for (size_t i = 0; i < 4u; ++i)
         {
             const size_t srcIdx = mapped[i];
@@ -806,9 +800,6 @@ void CarWheelRig::RefreshWheelGeometryFromCenters()
                 std::min<int64_t>(tr, kMaxMeasuredTrackRaw));
         }
     }
-    SRL::Debug::Print(1, 25, "WHL geo L:%d T:%d",
-                      static_cast<int>(wheelbaseRaw_ >> 16),
-                      static_cast<int>(trackRaw_ >> 16));
 }
 
 void CarWheelRig::ResetState()

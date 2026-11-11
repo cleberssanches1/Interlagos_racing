@@ -99,6 +99,7 @@ public:
 
         // Fixed menu camera facing +Z. This avoids depending on a LookAt matrix
         // left over from another menu frame; only this preview uses this view.
+        SRL::Scene3D::SetDepthDisplayLevel(3);
         SRL::Scene3D::LoadIdentity();
         SRL::Math::Types::Vector2D projected{};
         const Fxp depth = SRL::Scene3D::ProjectToScreen(position, &projected);

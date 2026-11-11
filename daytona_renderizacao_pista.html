@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daytona USA CE — investigação da renderização da pista</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1018; --panel:#151d29; --panel2:#1b2735; --line:#344457; --text:#eaf1f7; --muted:#a8b8c8; --cyan:#7cdbed; --yellow:#ffd47a; --green:#a3e0b4; --red:#f4a5a5; }
+    * { box-sizing:border-box } html { scroll-behavior:smooth } body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui,Segoe UI,Arial,sans-serif }
+    a { color:var(--cyan) } a:hover { color:white } code,pre,.mono { font-family:Consolas,ui-monospace,SFMono-Regular,monospace } code { color:#bce9f2 } pre { overflow:auto; margin:0; padding:16px; background:#0a1119; border:1px solid var(--line); border-radius:10px; color:#d3e7ef; font-size:13px; line-height:1.5 }
+    .layout { display:grid; grid-template-columns:240px minmax(0,1fr); min-height:100vh } aside { position:sticky; top:0; align-self:start; height:100vh; overflow:auto; padding:28px 20px; border-right:1px solid var(--line); background:#101824 } aside strong { display:block; color:var(--yellow); font-size:13px; letter-spacing:.12em; text-transform:uppercase } aside a { display:block; padding:7px 0; color:var(--muted); text-decoration:none; font-size:14px } aside a:hover { color:var(--cyan) } main { width:min(1160px,100%); padding:46px clamp(22px,5vw,76px) 100px } header { padding-bottom:26px; border-bottom:1px solid var(--line) } .eyebrow { color:var(--yellow); text-transform:uppercase; letter-spacing:.18em; font-size:12px; font-weight:700 } h1 { font-size:clamp(30px,4vw,52px); letter-spacing:-.035em; line-height:1.1; margin:12px 0 16px } h2 { margin:54px 0 14px; font-size:27px; letter-spacing:-.02em } h3 { margin:28px 0 10px; font-size:19px } p { margin:10px 0 16px } .lead { font-size:20px; color:#c9d9e5; max-width:75ch } .small,.note { color:var(--muted); font-size:14px } .callout { border-left:4px solid var(--cyan); background:var(--panel); padding:18px 22px; border-radius:0 12px 12px 0; margin:25px 0 } .callout.warn { border-color:var(--yellow) } .callout strong { color:white } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin:20px 0 } .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:19px } .card .n { color:var(--yellow); font-weight:800; font-size:13px; letter-spacing:.08em } .card h3 { margin:7px 0 6px } .card p { color:var(--muted); margin:0; font-size:14px } .flow { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:22px 0 } .flow .node { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:14px; min-height:115px } .flow .node b { display:block; color:var(--cyan); font-size:13px } .flow .node span { display:block; font-size:13px; color:var(--muted); margin-top:7px } .flow .arrow { display:none } .flow small { display:block; color:var(--yellow) } .table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:12px } table { width:100%; border-collapse:collapse; min-width:720px; font-size:14px } th,td { text-align:left; vertical-align:top; padding:11px 13px; border-bottom:1px solid var(--line) } th { background:#202c3a; color:var(--cyan); font-size:12px; text-transform:uppercase; letter-spacing:.07em } tr:last-child td { border:0 } td:first-child { white-space:nowrap } .tag { display:inline-block; border-radius:20px; border:1px solid currentColor; padding:1px 8px; font-size:11px; font-weight:700; white-space:nowrap } .high { color:var(--green) } .medium { color:var(--yellow) } .open { color:var(--red) } ol.steps { counter-reset:step; list-style:none; padding:0; margin:18px 0 } ol.steps li { counter-increment:step; position:relative; padding:0 0 22px 46px; border-left:1px solid var(--line); margin-left:15px } ol.steps li:last-child { border-left:0 } ol.steps li:before { content:counter(step); position:absolute; left:-15px; top:0; width:29px; height:29px; border-radius:50%; background:#294457; color:var(--cyan); display:grid; place-items:center; font-weight:700; font-size:13px } ol.steps b { color:var(--text) } ul { padding-left:23px } li { margin:7px 0 } .source { color:var(--muted); font-size:12px } .source code { color:var(--yellow) } .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px } footer { color:var(--muted); border-top:1px solid var(--line); margin-top:60px; padding-top:20px; font-size:13px }
+    @media(max-width:900px){.layout{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}aside nav{display:flex;flex-wrap:wrap;gap:0 16px}main{padding:28px 20px 70px}.flow{grid-template-columns:1fr 1fr}.compare{grid-template-columns:1fr}} @media(max-width:560px){.flow{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <strong>Engenharia reversa</strong>
+    <p class="small">DAYTONA USA CE<br>RACE.BIN · SH-2</p>
+    <nav aria-label="Seções"><a href="#resposta">Resposta curta</a><a href="#metodo">Método e limites</a><a href="#fluxo">Fluxo do sistema</a><a href="#carregamento">Carregamento</a><a href="#quadro">Caminho por quadro</a><a href="#geometria">Vértices e faces</a><a href="#segmentos">Segmentos ou outra coisa?</a><a href="#catalogo">Catálogo de rotinas</a><a href="#evidencias">Evidências no assembly</a><a href="#validacao">Como confirmar</a><a href="#fontes">Fontes</a></nav>
+  </aside>
+  <main>
+    <header>
+      <div class="eyebrow">Análise estática · 06 nov. 2026</div>
+      <h1>Como a pista é selecionada e desenhada</h1>
+      <p class="lead">O código de <code>RACE.BIN</code> indica uma pista organizada em grupos indexados: carrega arquivos do curso, escolhe uma janela circular próxima à posição ativa e percorre ponteiros de objetos para transformar e desenhar suas faces.</p>
+      <p class="small">Escopo: somente o programa SH-2 e sua desassemblagem. Arquivos <code>.MDL</code> não foram abertos nem analisados; seus nomes aparecem apenas como strings no código.</p>
+    </header>
+
+    <section id="resposta">
+      <h2>Resposta curta</h2>
+      <div class="callout"><strong>Há uma lógica semelhante a segmentos, mas não uma “esteira de arquivos” comprovada.</strong> A rotina <code>0x1D8C</code> escolhe uma sequência de índices com máscara circular e passo; <code>0x1FE8</code> consulta uma tabela de ponteiros e desenha os registros existentes. Outra rotina, <code>0x2118</code>, percorre listas de IDs vinculadas à região corrente. Cada objeto chega ao renderizador de vértices/faces <code>0x1D958</code>. <span class="source">RACE.smd: <code>0x1E10–0x1E28</code>, <code>0x1FE8–0x2030</code>, <code>0x2118–0x21D4</code>, <code>0x1D958–0x1D9BE</code>.</span></div>
+      <p>O que é demonstrável: <em>seleção espacial por grupos/índices</em> e <em>desenho de múltiplos objetos e faces</em>. O que ainda não é demonstrável só com esta desassemblagem: que cada índice corresponde exatamente a um “segmento de pista” no sentido usado no projeto Interlagos, a cardinalidade dos grupos visíveis, ou o formato interno dos arquivos de geometria.</p>
+    </section>
+
+    <section id="metodo">
+      <h2>Método e limites da evidência</h2>
+      <p><code>RACE.smd</code> é uma desassemblagem <strong>linear</strong> de <code>RACE.BIN</code>. O binário inclui instruções, literais, tabelas e texto ASCII. Assim, uma linha com mnemônico não garante que os bytes sejam instrução executável. Por exemplo, os bytes de <code>COURSEx.MDL</code> em <code>0x27518</code> aparecem disfarçados de instruções. Para sustentar uma interpretação, esta análise conecta <em>chamada → literal de endereço → rotina → dados acessados</em>, sem confiar em um mnemônico isolado.</p>
+      <p>A base de execução <code>0x06028000</code> é inferida de referências internas cruzadas. Exemplo: a string em offset <code>0x27518</code> aparece como ponteiro <code>0x0604F518</code> no literal em <code>0xB9D0</code>; a diferença é <code>0x06028000</code>. Logo, <code>endereço SH-2 = 0x06028000 + offset no RACE.BIN</code>. <span class="tag high">Alta confiança</span></p>
+      <div class="grid">
+        <div class="card"><div class="n">ALTA</div><h3>Fluxo de controle</h3><p>Chamadas, laços, máscara de índice, tabela de ponteiros e contagem de faces observáveis diretamente.</p></div>
+        <div class="card"><div class="n">MÉDIA</div><h3>Função semântica</h3><p>Chamar cada índice de “grupo espacial” é compatível com os acessos, mas o formato dos dados não está decodificado.</p></div>
+        <div class="card"><div class="n">EM ABERTO</div><h3>Formato e VDP1 final</h3><p>Sem ler os modelos, rastrear o runtime ou localizar a escrita final na VRAM, não cabe afirmar um layout completo.</p></div>
+      </div>
+    </section>
+
+    <section id="fluxo">
+      <h2>Fluxo de dados</h2>
+      <div class="flow" aria-label="Arquivos do curso para desenho no VDP1">
+        <div class="node"><b>1 · Seleção do curso</b><span>Nomes parametrizados por curso: <code>COURSEx.MDL</code> / <code>CSx_2.MDL</code>, <code>CSx_*BLK</code>, <code>OTLINEx</code>, colisão e fundo.</span></div>
+        <div class="node"><b>2 · Carregamento</b><span>Rotinas chamadas na inicialização copiam o nome, trocam <code>x</code> pelo número e invocam os carregadores.</span></div>
+        <div class="node"><b>3 · Estado em memória</b><span>Tabela de ponteiros para objetos, máscara circular, passo de percurso, listas de IDs e marcadores de visibilidade.</span></div>
+        <div class="node"><b>4 · Seleção por quadro</b><span>Janela de índices → ponteiros não nulos → modelo → transformação de vértices e descarte de faces.</span></div>
+        <div class="node"><b>5 · Desenho</b><span>Registros intermediários de faces seguem ao sistema gráfico; escrita exata dos comandos finais VDP1 não foi isolada aqui.</span></div>
+      </div>
+      <p class="note">As setas representam dependência funcional, não um formato binário já identificado. O caminho <code>0x1FE8 → 0x1D934 → 0x1D958</code> é comprovado por ponteiros/chamadas; a ligação entre cada arquivo específico e cada slot da tabela requer validação dinâmica.</p>
+    </section>
+
+    <section id="carregamento">
+      <h2>Preparação da pista: arquivos e tabelas</h2>
+      <p>Na preparação de uma corrida, o trecho <code>0x0F7C–0x0FA2</code> chama sucessivamente as rotinas de blocos, linha e modelo/textura de curso. Os nomes das rotinas abaixo são <em>rótulos descritivos desta análise</em>, não símbolos originais do jogo.</p>
+      <div class="table-wrap"><table><thead><tr><th>Offset</th><th>Leitura observada</th><th>Interpretação</th><th>Certeza</th></tr></thead><tbody>
+        <tr><td><code>0xB830</code></td><td>Escolhe <code>COURSEx.MDL</code> ou <code>CSx_2.MDL</code>, substitui <code>x</code> e chama <code>0x06048278</code>. Em seguida escreve <code>TEX</code> no nome e chama <code>0x0604828C</code>.</td><td>Carregamento de variante de modelo do curso e textura associada.</td><td><span class="tag high">Alta</span></td></tr>
+        <tr><td><code>0xB970</code></td><td>Escolhe <code>CSx_BLK.BIN</code>, <code>CSx_1.BLK</code> ou <code>CSx_2.BLK</code>; chama rotina em <code>0x06029810</code>.</td><td>Carregamento de dados denominados BLK; associá-los exatamente aos slots renderizados ainda exige rastreio.</td><td><span class="tag medium">Média</span></td></tr>
+        <tr><td><code>0xBA78</code></td><td>Forma <code>OTLINEx.BIN</code> e chama carregador.</td><td>Carregamento de dados de linha; não é o laço de desenho.</td><td><span class="tag high">Alta</span></td></tr>
+        <tr><td><code>0xBAAC</code></td><td>Forma <code>CSx_COL.BIN</code> (ou variante conforme estado) e chama carregador.</td><td>Colisão/curso, separada da rotina de desenho de faces.</td><td><span class="tag medium">Média</span></td></tr>
+        <tr><td><code>0xBAFA</code></td><td>Forma <code>CSx.BG</code> e chama carregador.</td><td>Dados de fundo, separados do percurso de modelos.</td><td><span class="tag medium">Média</span></td></tr>
+      </tbody></table></div>
+      <p class="small">Strings do módulo em <code>0x27518–0x27588</code>; chamadas iniciais em <code>0x0F7C–0x0FA2</code>; seleção do modelo em <code>0xB830–0xB8A4</code>; seleção de BLK em <code>0xB970–0xB9C2</code>. O carregador em <code>0x1810</code> também percorre registros com passo de 44 bytes: isso <strong>não</strong> autoriza dizer que cada registro de 44 bytes seja um segmento.</p>
+    </section>
+
+    <section id="quadro">
+      <h2>Caminho de desenho durante a corrida</h2>
+      <ol class="steps">
+        <li><b>Entrada da cena.</b> Um caminho de atualização em <code>0x075E–0x0762</code> chama o wrapper <code>0x1A78</code>. Este prepara a vista/câmera por chamadas e coordenadas do estado ativo, e em <code>0x1BF2</code> chama o núcleo em <code>0x1D8C</code>. Não há prova apenas estática de que seja chamado exatamente uma vez por quadro em todos os modos.</li>
+        <li><b>Escolha da região.</b> <code>0x1D8C</code> lê um índice da estrutura de estado (deslocamento <code>+0x52</code>), verifica flags/limites, obtém o tamanho de janela e o passo a percorrer. Em <code>0x1E10–0x1E28</code> faz <code>indice &amp; mascara</code>, marca um byte para cada entrada e avança pelo passo. O passo pode assumir direção positiva ou negativa, pois outro trecho compara seu sinal.</li>
+        <li><b>Controle de volume.</b> <code>0x1E90</code> soma um valor de 16 bits no começo de cada registro apontado pela tabela, calcula um limite proporcional e ajusta a quantidade de entradas percorridas. Há indício de orçamento/controle de detalhe, mas o significado exato desse contador não foi identificado.</li>
+        <li><b>Primeira passagem por grupos.</b> <code>0x1FE8</code> percorre <code>r7</code> índices: aplica máscara, consulta <code>tabela[indice]</code>, pula ponteiro nulo e chama <code>0x1D934</code> para cada registro presente. O índice avança por <code>passo</code>, não por um arquivo novo lido do CD.</li>
+        <li><b>Segunda passagem por IDs.</b> <code>0x2118</code> acessa uma lista da região corrente, lê sua quantidade de IDs de 16 bits e, para cada ID, marca o estado e consulta um registro de 48 bytes. Conforme um flag, chama <code>0x22A4</code> ou o renderizador por ponteiro. Isso sugere objetos/elementos adicionais associados à região; o papel exato de cada classe permanece em aberto.</li>
+        <li><b>Geometria e comandos.</b> <code>0x1D934</code> preserva registradores e delega a <code>0x1D958</code>, que transforma vértices, percorre faces e encaminha as aceitas. Um vetor de registros de 8 bytes é escrito em <code>0x0601B000</code>; a emissão final dos comandos para a VRAM do VDP1 precisa de rastreio adicional.</li>
+      </ol>
+      <h3>Pseudocódigo fiel ao nível de evidência</h3>
+      <pre><code>// Nomes inventados apenas para facilitar a leitura.
+estado = ponteiro_estado_ativo;
+inicio = calcula_indice_da_regiao(estado);
+quantidade = calcula_janela(estado, modo);
+passo = le_passo_de_percurso();
+mascara = le_mascara_de_indices();
+
+for (i = 0, id = inicio &amp; mascara; i &lt; quantidade; ++i, id = (id + passo) &amp; mascara)
+    visivel[id] = 1;
+
+quantidade_ajustada = ajusta_quantidade_por_contagens(inicio, quantidade);
+for (i = 0, id = inicio; i &lt; quantidade_ajustada; ++i, id += passo) {
+    objeto = tabela_de_ponteiros[id &amp; mascara];
+    if (objeto != NULL) desenha_modelo(objeto); // 0x1D934 → 0x1D958
+}
+desenha_lista_de_ids_da_regiao(estado);          // 0x2118</code></pre>
+      <p class="note">O pseudocódigo omite chamadas auxiliares e casos alternativos, mas preserva a estrutura dos laços observados. Ele não implica que a marca <code>visivel</code> seja usada somente pelo renderizador; outros sistemas podem consultá-la.</p>
+    </section>
+
+    <section id="geometria">
+      <h2>O que ocorre dentro de um objeto desenhado</h2>
+      <p>A rotina <code>0x1D958</code> oferece evidência mais concreta do que “desenhar um segmento”: ela processa <strong>geometria indexada por faces</strong>.</p>
+      <div class="grid">
+        <div class="card"><div class="n">01 · CONTEXTO</div><h3><code>0x1D9C4</code></h3><p>Guarda ponteiros do objeto e da transformação, prepara matriz/estado local e acumula contadores no GBR.</p></div>
+        <div class="card"><div class="n">02 · VÉRTICES</div><h3><code>0x1E520</code></h3><p>Lê contagem de vértices e aplica multiplicações/MAC com a matriz. Produz coordenadas projetadas e bits de descarte/clip por vértice.</p></div>
+        <div class="card"><div class="n">03 · FACES</div><h3><code>0x1D974–0x1D9BE</code></h3><p>Lê a contagem de faces em <code>+2</code>, percorre um stream de descritores e escolhe ramo de quatro ou três índices pelo bit 0.</p></div>
+        <div class="card"><div class="n">04 · DESCARTE</div><h3><code>0x1DAC0/0x1DADC</code></h3><p>Obtém índices de vértices; rotinas <code>0x1DB10/0x1DB48</code> rejeitam faces conforme flags/limites; as demais seguem ao despacho.</p></div>
+        <div class="card"><div class="n">05 · FILA</div><h3><code>0x1DF46</code></h3><p>Incrementa um contador e escreve quatro palavras de índices/coordenadas em registros de 8 bytes a partir de <code>0x0601B000</code>.</p></div>
+      </div>
+      <div class="callout warn"><strong>Não confundir a fila intermediária com o VDP1.</strong> O manual oficial da Sega especifica tabelas de comandos VDP1 com conteúdo de 30 bytes em fronteiras de 32 bytes. Os registros de 8 bytes em <code>0x0601B000</code> não são, por tamanho e localização, uma tabela final de comandos VDP1. É necessário seguir seus consumidores para apontar a emissão exata à VRAM. <a href="https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p02_20.htm">Manual VDP1, §2.2</a>.</div>
+      <p>Na terminologia de Saturn, a etapa final desenha primitivas via comandos do VDP1; isso não significa um único comando de hardware para todo um grupo. A documentação SGL descreve listas de vértices, faces e atributos, mas <strong>não é prova</strong> de que esta rotina específica chame <code>slPutPolygon</code>: aqui só foram confirmados os laços e as chamadas acima. <a href="https://www.infochunk.com/saturn/segahtml_en/sgl/sglt/prog/hon/p02_10.htm">Tutorial oficial SGL, capítulo 2</a>.</p>
+    </section>
+
+    <section id="segmentos">
+      <h2>“Renderiza segmentos” ou outra lógica?</h2>
+      <div class="compare">
+        <div class="card"><h3>Sim, no sentido espacial <span class="tag medium">Média</span></h3><p>Há índices em anel, um conjunto local de entradas, uma tabela de ponteiros e listas de objetos por região. É razoável chamar esses grupos de blocos ou setores da pista.</p></div>
+        <div class="card"><h3>Não, no sentido de uma face única ou arquivo/quadro <span class="tag high">Alta</span></h3><p>O laço passa por vários ponteiros e cada objeto passa por muitos vértices e faces. A escolha de <code>CSx_*BLK</code> aparece na preparação, não no laço <code>0x1FE8</code>.</p></div>
+      </div>
+      <p>O modelo mais prudente é: <strong>curso preparado em memória → seleção de grupos por proximidade/estado → modelos desses grupos → faces → fila gráfica → VDP1</strong>. A correspondência “um índice = uma seção física específica do asfalto” é plausível, porém não provada. Também não há evidência, neste percurso, de montagem/desmontagem incremental de uma esteira no CD a cada avanço do carro.</p>
+      <p>Os arquivos <code>OTLINE*.BIN</code> e <code>CS*_COL.BIN</code> aparecem como entradas separadas. Seus nomes sugerem linha e colisão, mas não demonstram que sejam usados para definir o recorte visível na rotina <code>0x1FE8</code>. Fundo (<code>CSx.BG</code>) também é carregado separadamente; esta análise concentra-se na geometria 3D da pista.</p>
+    </section>
+
+    <section id="catalogo">
+      <h2>Catálogo de pontos de entrada</h2>
+      <p class="small">Endereço SH-2 calculado com a base <code>0x06028000</code>. “Linha” é a linha de <code>RACE.smd</code>, útil para navegação textual.</p>
+      <div class="table-wrap"><table><thead><tr><th>Offset</th><th>Endereço SH-2</th><th>Linha</th><th>Papel observado</th></tr></thead><tbody>
+        <tr><td><code>0x0F7C</code></td><td><code>0x06028F7C</code></td><td>1995</td><td>Sequência de preparação/chamadas para arquivos do curso</td></tr>
+        <tr><td><code>0xB830</code></td><td><code>0x06033830</code></td><td>23589</td><td>Seleciona modelo de curso e textura</td></tr>
+        <tr><td><code>0xB970</code></td><td><code>0x06033970</code></td><td>23749</td><td>Seleciona/carrega BLK</td></tr>
+        <tr><td><code>0xBA78</code></td><td><code>0x06033A78</code></td><td>23881</td><td>Seleciona/carrega OTLINE</td></tr>
+        <tr><td><code>0x1A78</code></td><td><code>0x06029A78</code></td><td>3401</td><td>Wrapper da cena e preparação da vista</td></tr>
+        <tr><td><code>0x1D8C</code></td><td><code>0x06029D8C</code></td><td>3795</td><td>Seleção da janela e orquestração do desenho</td></tr>
+        <tr><td><code>0x1E90</code></td><td><code>0x06029E90</code></td><td>3925</td><td>Ajusta quantidade a percorrer com base em contagens</td></tr>
+        <tr><td><code>0x1FE8</code></td><td><code>0x06029FE8</code></td><td>4097</td><td>Percorre a tabela circular e chama desenho para entradas não nulas</td></tr>
+        <tr><td><code>0x2118</code></td><td><code>0x0602A118</code></td><td>4249</td><td>Percorre IDs e registros associados à região</td></tr>
+        <tr><td><code>0x22A4</code></td><td><code>0x0602A2A4</code></td><td>4447</td><td>Caminho alternativo que prepara e desenha um objeto</td></tr>
+        <tr><td><code>0x1D934</code></td><td><code>0x06045934</code></td><td>60583</td><td>Wrapper que preserva registradores</td></tr>
+        <tr><td><code>0x1D958</code></td><td><code>0x06045958</code></td><td>60601</td><td>Transforma/itera faces do modelo</td></tr>
+        <tr><td><code>0x1E520</code></td><td><code>0x06046520</code></td><td>62109</td><td>Transformação/projeção e flags por vértice</td></tr>
+        <tr><td><code>0x1DF46</code></td><td><code>0x06045F46</code></td><td>61360</td><td>Escrita de registros intermediários de faces</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section id="evidencias">
+      <h2>Evidências reproduzíveis no assembly</h2>
+      <p>Os trechos abaixo são curtos e mantêm os offsets originais. Para verificar o contexto, abra <a href="file:///C:/saturn/Saturn_game/DAYTONA_USA_CE/DAYTONA_REMIX________extracted/DAYTONA/Decompilados/Assembly/RACE.smd">RACE.smd</a> e busque o offset. Literais após as rotinas são <strong>dados</strong>, mesmo quando a desassemblagem imprime mnemônicos.</p>
+      <h3>1. A janela de índices recebe marcação circular</h3>
+      <pre><code>00001E10: mov.w @r3,r3       ; máscara
+00001E12: and r3,r0         ; índice &amp; máscara
+00001E20: mov.b r1,@(r0,r2) ; marca entrada
+00001E22: add r8,r0         ; avança pelo passo
+00001E24: dt r7             ; reduz quantidade
+00001E28: and r3,r0         ; volta ao anel</code></pre>
+      <h3>2. A passagem de desenho usa ponteiros de objetos</h3>
+      <pre><code>00002004: and r3,r0
+00002010: shll2 r0          ; índice * 4
+00002012: add r0,r5
+00002014: mov.l @r5,r5      ; ponteiro do objeto
+00002016: tst r5,r5
+0000201C: mov.l 0x20ec,r0   ; literal = 0x06045934
+0000201E: jsr @r0           ; desenha se não nulo
+0000202C: dt r7
+00002030: add r8,r0         ; próximo índice</code></pre>
+      <h3>3. O objeto contém várias faces</h3>
+      <pre><code>0001D96A: bsr 0x1e520      ; transformação de vértices
+0001D974: mov.w @(2,r1),r0 ; número de faces
+0001D982: mov.w @r8+,r0    ; descritor da face
+0001D986: tst #1,r0        ; escolhe ramo de 3/4 índices
+0001D990: bsr 0x1dac0      ; ramo de quatro índices
+0001D9B2: bsr 0x1dadc      ; ramo de três índices
+0001D9A0: dt r7            ; próxima face</code></pre>
+      <p class="small">O uso dos ramos de três e quatro índices é visível em <code>0x1DAC0</code>/<code>0x1DADC</code>; o significado completo do bit 0 e dos demais bits do descritor só se fecha com a estrutura de dados.</p>
+    </section>
+
+    <section id="validacao">
+      <h2>O que falta confirmar em execução</h2>
+      <ul>
+        <li><strong>Granularidade real:</strong> registrar <code>r0</code>, máscara, passo, <code>r7</code> e ponteiro de <code>tabela[indice]</code> em <code>0x1FE8</code> enquanto o carro anda. Se a sequência acompanhar o percurso e cada ponteiro representar uma região do traçado, a interpretação “segmentos” se fortalece.</li>
+        <li><strong>Origem dos ponteiros:</strong> observar quem escreve a tabela apontada por <code>0x06051738</code>; relacionar o momento da escrita ao carregador de BLK e ao modelo do curso, sem abrir arquivos <code>.MDL</code>.</li>
+        <li><strong>Leitura de CD por quadro:</strong> interceptar o carregador em <code>0x060058B4</code> e contar chamadas durante a corrida. Isso separa definitivamente carga inicial de streaming contínuo.</li>
+        <li><strong>VDP1 final:</strong> seguir quem lê os registros de <code>0x0601B000</code> e comparar com a tabela de comandos de 32 bytes na VRAM do VDP1; medir quantos comandos uma entrada da tabela gera.</li>
+        <li><strong>Classe de cada passagem:</strong> comparar objetos vistos em <code>0x1FE8</code> com IDs de <code>0x2118</code>, pois podem representar camadas diferentes (malha principal, decoração, objetos locais), algo não determinável com segurança pelo nome de arquivo.</li>
+      </ul>
+      <p>Esses passos evitam uma conclusão tentadora, mas não sustentada: que <code>CSx_*BLK</code> seja exatamente o mesmo conceito de “segmento da esteira” do seu jogo. O assembly prova o mecanismo de seleção; a semântica da unidade selecionada ainda precisa de correlação com dados ou vídeo de execução.</p>
+    </section>
+
+    <section id="fontes">
+      <h2>Fontes e escopo</h2>
+      <ul>
+        <li><a href="file:///C:/saturn/Saturn_game/DAYTONA_USA_CE/DAYTONA_REMIX________extracted/DAYTONA/Decompilados/Assembly/RACE.smd">RACE.smd</a>, desassemblagem fornecida no diretório DAYTONA, offsets indicados ao longo da página. Fonte principal para afirmações sobre este jogo.</li>
+        <li><a href="https://www.infochunk.com/saturn/segahtml_en/hard/vdp1/hon/p02_20.htm">Sega, VDP1 User's Manual, §2.2</a>, definição e tamanho da tabela de comandos em VRAM. Fonte apenas para a arquitetura do Saturn.</li>
+        <li><a href="https://www.infochunk.com/saturn/segahtml_en/sgl/sglt/prog/hon/p02_10.htm">Sega, SGL Programmer's Tutorial, capítulo 2</a>, contexto de vértices/faces/atributos. Não atribui automaticamente a API SGL ao binário analisado.</li>
+      </ul>
+      <p class="small">Não houve análise dos arquivos <code>.MDL</code> nem alteração dos arquivos do Daytona. A documentação é uma interpretação estática e testável, não uma decompilação completa do motor.</p>
+    </section>
+    <footer>Documento de investigação para orientar comparação arquitetural com Interlagos Racing. As etiquetas de confiança diferenciam prova direta de inferência.</footer>
+  </main>
+</div>
+</body>
+</html>
