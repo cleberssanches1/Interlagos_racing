@@ -38,7 +38,9 @@ public:
                     size_t meshCenterCount);
 
     void Update(const Input& input);
-    void Apply(MeshRenderer& renderer) const;
+    void Apply(MeshRenderer& renderer,
+               int16_t steeringOverride = 0,
+               bool useSteeringOverride = false) const;
     bool Ready() const { return wheelCount_ == 4u; }
 
     const std::array<size_t, 4>& WheelMeshIds() const { return wheelMeshIds_; }

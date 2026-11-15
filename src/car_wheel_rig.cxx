@@ -346,7 +346,9 @@ void CarWheelRig::Update(const Input& input)
     (void)haveRollSample;
 }
 
-void CarWheelRig::Apply(MeshRenderer& renderer) const
+void CarWheelRig::Apply(MeshRenderer& renderer,
+                        int16_t steeringOverride,
+                        bool useSteeringOverride) const
 {
     renderer.SetBodyAttitude(
         SRL::Math::Types::Angle::FromDegrees(Fxp::BuildRaw(bodyPitchDegX16_)),
@@ -356,8 +358,11 @@ void CarWheelRig::Apply(MeshRenderer& renderer) const
     if (!Ready()) return;
 
     const SRL::Math::Types::Angle zero = SRL::Math::Types::Angle::FromDegrees(0.0f);
+    const int32_t steerRaw = useSteeringOverride
+        ? (std::clamp<int32_t>(steeringOverride, -100, 100) * kMaxSteerDegX16) / 100
+        : steerDegX16_;
     const SRL::Math::Types::Angle steer =
-        SRL::Math::Types::Angle::FromDegrees(Fxp::BuildRaw(steerDegX16_));
+        SRL::Math::Types::Angle::FromDegrees(Fxp::BuildRaw(steerRaw));
 
     for (size_t i = 0; i < 4u; ++i)
     {

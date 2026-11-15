@@ -5,7 +5,7 @@
 int main()
 {
     using namespace GameMenu;
-    static_assert(ModeCount() == 4u, "Expected the current mode catalog");
+    static_assert(ModeCount() == 5u, "Expected the current mode catalog");
     static_assert(TrackCount() == 1u, "Expected one current track");
     static_assert(CarCount() == 1u, "Expected one current car");
 
@@ -15,6 +15,9 @@ int main()
     assert(!StartsAutoLap(Mode::FreeDrive));
     assert(!StartsAutoLap(Mode::TimeAttack));
     assert(StartsAutoLap(Mode::AutoLap));
+    assert(StartsAutoLap(Mode::AutoLapRails));
+    assert(StartsRailAutoLap(Mode::AutoLapRails));
+    assert(!StartsRailAutoLap(Mode::AutoLap));
     assert(ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, false));
     assert(!ShouldReleaseCarPreview(MenuScreen::Car, MenuScreen::Track, 0u, 0u));
     assert(!ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, true));
@@ -24,7 +27,11 @@ int main()
     assert(Apply(state, Input::Next) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::AutoLap);
     assert(Apply(state, Input::Next) == Action::Redraw);
+    assert(Selected(state).mode->id == Mode::AutoLapRails);
+    assert(Apply(state, Input::Next) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::FreeDrive); // Race is skipped.
+    assert(Apply(state, Input::Previous) == Action::Redraw);
+    assert(Selected(state).mode->id == Mode::AutoLapRails);
     assert(Apply(state, Input::Previous) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::AutoLap);
     assert(Apply(state, Input::Accept) == Action::Redraw);
@@ -48,11 +55,12 @@ int main()
         {Mode::FreeDrive, "free", true},
         {Mode::TimeAttack, "time attack", false},
         {Mode::AutoLap, "auto lap", false},
+        {Mode::AutoLapRails, "auto lap rails", false},
         {Mode::Race, "race", true}
     };
-    assert(NextAvailable(futureModes, 4u, 0u, +1) == 3u);
-    assert(NextAvailable(futureModes, 4u, 0u, -1) == 3u);
-    assert(NextAvailable(futureModes, 4u, 3u, +1) == 0u);
+    assert(NextAvailable(futureModes, 5u, 0u, +1) == 4u);
+    assert(NextAvailable(futureModes, 5u, 0u, -1) == 4u);
+    assert(NextAvailable(futureModes, 5u, 4u, +1) == 0u);
 
     const TrackEntry futureTracks[] = {
         {1u, "Interlagos", "interlagos", 13u, true},

@@ -91,7 +91,7 @@ inline CarLoadResult LoadCarToCart(const char* const* paths, size_t pathCount, b
     // Fallback robusto: usa o mesmo metodo dos segmentos (ChangeDir + nome curto).
     if (!res.loaded)
     {
-        const char* names[] = { "CAR1.NYA", "CAR1.NYA;1", "car1.nya", "car1.nya;1" };
+        const char* names[] = { "F1LOD1.NYA", "F1LOD1.NYA;1", "f1lod1.nya", "f1lod1.nya;1" };
         struct DirChain { const char* a; const char* b; };
         const DirChain dirChains[] = {
             { "DATA", nullptr },
@@ -125,7 +125,7 @@ inline CarLoadResult LoadCarToCart(const char* const* paths, size_t pathCount, b
     // Fallback final: leitura bruta do arquivo e parse por memoria.
     if (!res.loaded)
     {
-        const char* names[] = { "CAR1.NYA", "CAR1.NYA;1", "car1.nya", "car1.nya;1" };
+        const char* names[] = { "F1LOD1.NYA", "F1LOD1.NYA;1", "f1lod1.nya", "f1lod1.nya;1" };
         struct DirChain { const char* a; const char* b; };
         const DirChain dirChains[] = {
             { "DATA", nullptr },

@@ -10,6 +10,7 @@ enum class Mode : uint8_t
     FreeDrive = 0,
     TimeAttack,
     AutoLap,
+    AutoLapRails,
     Race
 };
 
@@ -65,10 +66,9 @@ struct CarEntry
 };
 
 inline constexpr const char* kCar1Paths[] = {
-    "CD/DATA/CAR1.NYA;1", "CD/DATA/CAR1.NYA",
-    "DATA/CAR1.NYA;1", "DATA/CAR1.NYA",
-    "CAR1.NYA;1", "CAR1.NYA",
-    "car1.nya;1", "car1.nya"
+    "CD/DATA/F1LOD1.NYA;1", "CD/DATA/F1LOD1.NYA",
+    "DATA/F1LOD1.NYA;1", "DATA/F1LOD1.NYA",
+    "F1LOD1.NYA;1", "F1LOD1.NYA"
 };
 inline constexpr const char* kCar1PreviewPaths[] = {
     "CD/DATA/CSEL.NYA;1", "CD/DATA/CSEL.NYA",
@@ -82,6 +82,7 @@ inline constexpr ModeEntry kModes[] = {
     {Mode::FreeDrive, "TREINO LIVRE", true},
     {Mode::TimeAttack, "TIME ATTACK", true},
     {Mode::AutoLap, "AUTO LAP", true},
+    {Mode::AutoLapRails, "AUTO LAP TRILHOS", true},
     {Mode::Race, "CORRIDA", false}
 };
 inline constexpr TrackEntry kTracks[] = {
@@ -95,7 +96,11 @@ inline constexpr CarEntry kCars[] = {
 constexpr size_t ModeCount() { return sizeof(kModes) / sizeof(kModes[0]); }
 constexpr size_t TrackCount() { return sizeof(kTracks) / sizeof(kTracks[0]); }
 constexpr size_t CarCount() { return sizeof(kCars) / sizeof(kCars[0]); }
-constexpr bool StartsAutoLap(Mode mode) { return mode == Mode::AutoLap; }
+constexpr bool StartsAutoLap(Mode mode)
+{
+    return mode == Mode::AutoLap || mode == Mode::AutoLapRails;
+}
+constexpr bool StartsRailAutoLap(Mode mode) { return mode == Mode::AutoLapRails; }
 
 // Keep a loaded preview while navigating between menu pages. Only a different
 // car invalidates its model and VDP1 texture tail.

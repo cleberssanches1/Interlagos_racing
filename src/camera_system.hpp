@@ -102,6 +102,9 @@ public:
     void SetChaseNearFollowDistance(int16_t behindDistance);
     // Keep camera heading synchronized with gameplay yaw when yaw is updated outside input handling.
     void SetCarYawDegrees(int32_t yawDeg) { cachedCarYawDeg_ = NormalizeYawDeg(yawDeg); }
+    // PATH-driven cars already have a stable heading. Avoid chase heading lag
+    // through tight bends while this mode is active.
+    void SetRailHeadingLock(bool enabled) { railHeadingLock_ = enabled; }
     void SetCarForwardYawOffsetDegrees(int32_t offsetDeg)
     {
         offsetDeg = NormalizeYawDeg(offsetDeg);
@@ -211,6 +214,7 @@ private:
     ChasePreset chasePreset_ = ChasePreset::ChaseNear;
     int32_t cachedCarYawDeg_ = 0;
     int16_t carForwardYawOffsetDeg_ = 0;
+    bool railHeadingLock_ = false;
     mutable Vector3D headingForwardWorld_{0.0, 0.0, 1.0f};
     mutable Vector3D smoothedHeadingForwardWorld_{0.0, 0.0, 1.0f};
     mutable Vector3D movementForwardWorld_{0.0, 0.0, 1.0f};

@@ -466,7 +466,7 @@ Vector3D CameraSystem::LookTarget(const Vector3D& carWorldPosition, const Vector
     {
         // Use movement forward only when aligned with heading.
         constexpr int32_t kMoveDirEnableRaw = (1 << 12); // ~0.0625
-        if (movementSpeedNormRaw_ > kMoveDirEnableRaw)
+        if (!railHeadingLock_ && movementSpeedNormRaw_ > kMoveDirEnableRaw)
         {
             const int32_t dotRaw = ((headingForward.X * movementForwardWorld_.X) +
                                     (headingForward.Z * movementForwardWorld_.Z)).RawValue();
@@ -679,6 +679,12 @@ void CameraSystem::UpdateHeadingFromCarMotion(const Vector3D& carWorldPosition) 
     // Apply a small angular smoothing to remove steering jitter.
     const int32_t baseHeadingYawDeg = NormalizeYawDeg(cachedCarYawDeg_ + carForwardYawOffsetDeg_);
     headingForwardWorld_ = ForwardFromYawDeg(baseHeadingYawDeg);
+
+    // Rail mode keeps the look on this smoothed heading. The body yaw is the
+    // current PATH chord and changes at a vertex; copying it into the eye on
+    // that same frame orbits the chase. The 0.28 blend below is the normal
+    // chase. railHeadingLock_ only stops LookTarget from using the raw
+    // movement vector, which jumps by the whole chord delta.
 
     if (!hasObservedCarWorldPosition_)
     {

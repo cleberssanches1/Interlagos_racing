@@ -48,6 +48,8 @@ public:
     void TickCommandState();
 
     void SubmitRender(class RenderPipeline& pipeline, bool logStats = false);
+    // Reuse the mesh renderer for a rail NPC without changing this car's wheel state.
+    void ApplyNpcWheelSteering(int16_t steering);
     void SetRuntimeFrameState(const GameplayFrameState& frameState);
     struct GameplayInputSnapshot
     {

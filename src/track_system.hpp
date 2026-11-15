@@ -221,6 +221,8 @@ public:
     bool Ready() const { return ReadyFlag(); }
     const char* LastResolvedPath() const { return lastSegmentPath_; }
     const FrameTelemetry& Telemetry() const { return coordinator_.Telemetry(); }
+    // Faces submitted by the active track render path in the current frame.
+    uint32_t SubmittedTrackFacesThisFrame() const;
     uint16_t SegmentCount() const { return totalSegmentCount_; }
     bool TrackCollisionMapReady() const
     {
@@ -1042,6 +1044,7 @@ private:
     uint8_t runtimePrefetchMissesThisFrame_ = 0;
     uint8_t runtimeLodSegmentUpdatesThisFrame_ = 0;
     uint8_t runtimeSafeRenderedThisFrame_ = 0;
+    uint32_t stabilizedSubmittedFacesThisFrame_ = 0u;
     uint8_t runtimeSafeSkippedThisFrame_ = 0;
     uint8_t runtimeSafeNoDrawThisFrame_ = 0;
     uint8_t runtimeSafeReappliedThisFrame_ = 0;

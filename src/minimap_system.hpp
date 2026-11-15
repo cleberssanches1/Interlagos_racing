@@ -47,6 +47,7 @@ public:
         {
             if (!markers_[i].requested && markers_[i].pose.visible)
             {
+                dirtyTiles_.Mark(markers_[i].pose);
                 markers_[i].pose.visible = false;
                 markersDirty_ = true;
             }
@@ -54,10 +55,10 @@ public:
         if (markersDirty_) ComposeMarkers();
     }
 
-    // Extra arrows for Auto Lap NPC cars (slot 0/1 → marker 1/2).
+    // NPC slots are independent of camera visibility.
     void UpdateNpcSegment(uint8_t npcSlot, int32_t segmentId, int32_t carYawDeg)
     {
-        if (npcSlot >= 2u) return;
+        if (npcSlot >= kMarkerCount - 1u) return;
         UpdateMarker(static_cast<uint8_t>(1u + npcSlot), segmentId, carYawDeg);
     }
 
@@ -109,16 +110,16 @@ private:
                (static_cast<uint32_t>(p[2]) << 16u) | (static_cast<uint32_t>(p[3]) << 24u);
     }
 
-    static constexpr uint8_t kMarkerCount = 3u; // player + 2 NPC
+    static constexpr uint8_t kMarkerCount = 20u; // player + 19 NPCs
     static constexpr uint8_t kBlendBanksPerMarker = 2u;
     static constexpr uint8_t kBlendTiles = 9u;
-    static constexpr uint8_t kBlendCellCount =
-        static_cast<uint8_t>(kMarkerCount * kBlendBanksPerMarker * kBlendTiles);
+    static constexpr uint16_t kBlendCellCount =
+        static_cast<uint16_t>(kMarkerCount * kBlendBanksPerMarker * kBlendTiles);
 
     struct MarkerState
     {
         MinimapMarkerLayout::Pose pose{};
-        uint8_t blendBank = 0u;
+        uint16_t blendBankBits = 0u;
         bool requested = false;
     };
 
@@ -131,6 +132,7 @@ private:
         {
             if (marker.pose.visible)
             {
+                dirtyTiles_.Mark(marker.pose);
                 marker.pose.visible = false;
                 markersDirty_ = true;
             }
@@ -145,36 +147,41 @@ private:
         // 8x8 VDP2 cell. Its shifted footprint occupies at most 3x3 cells.
         const uint8_t pixelX = (u < 8u) ? 0u : ((u > 120u) ? 112u : static_cast<uint8_t>(u - 8u));
         const uint8_t pixelY = (v < 8u) ? 0u : ((v > 120u) ? 112u : static_cast<uint8_t>(v - 8u));
-        int32_t mapHeading = (carYawDeg * yawSense_ * 100 + yawOffsetCentideg_) % 36000;
-        if (mapHeading < 0) mapHeading += 36000;
-        const uint8_t direction = static_cast<uint8_t>(((mapHeading + 2250) / 4500) & 7);
+        uint8_t direction = 0u;
+        if (markerIndex == 0u)
+        {
+            int32_t mapHeading = (carYawDeg * yawSense_ * 100 + yawOffsetCentideg_) % 36000;
+            if (mapHeading < 0) mapHeading += 36000;
+            direction = static_cast<uint8_t>(((mapHeading + 2250) / 4500) & 7);
+        }
 
         if (marker.pose.visible && pixelX == marker.pose.pixelX &&
             pixelY == marker.pose.pixelY &&
             (markerIndex != 0u || direction == marker.pose.direction)) return;
+        dirtyTiles_.Mark(marker.pose);
         marker.pose.pixelX = pixelX;
         marker.pose.pixelY = pixelY;
         marker.pose.direction = direction;
         marker.pose.visible = true;
+        dirtyTiles_.Mark(marker.pose);
         markersDirty_ = true;
     }
 
     void ComposeMarkers()
     {
-        // Start every changed cell from the immutable map art. Restoring the
-        // pattern left by one marker would also erase another marker sharing
-        // that cell. Each owner has two private 3x3 banks, so VDP2 never sees
-        // a pattern being edited in place.
+        // Recompose only cells touched by old/new poses, starting from the
+        // immutable map art and drawing every marker covering the dirty cell.
+        // Banks are switched per owner/local cell: untouched cells can still
+        // reference either bank after a partial update.
         MinimapMarkerLayout::Pose poses[kMarkerCount]{};
-        uint8_t nextBank[kMarkerCount]{};
         for (uint8_t i = 0u; i < kMarkerCount; ++i)
-        {
             poses[i] = markers_[i].pose;
-            nextBank[i] = static_cast<uint8_t>(markers_[i].blendBank ^ 1u);
-        }
         for (uint8_t tileY = 0u; tileY < kImageCells; ++tileY)
+        {
+            if (!dirtyTiles_.rows[tileY]) continue;
             for (uint8_t tileX = 0u; tileX < kImageCells; ++tileX)
             {
+                if ((dirtyTiles_.rows[tileY] & (1u << tileX)) == 0u) continue;
                 const uint16_t artIndex = static_cast<uint16_t>(tileY * kImageCells + tileX);
                 const uint16_t mapIndex = static_cast<uint16_t>(
                     (kMapY + tileY) * kMapWidth + kMapX + tileX);
@@ -189,7 +196,9 @@ private:
                 const uint8_t localTile = static_cast<uint8_t>(
                     (tileY - MinimapMarkerLayout::CellY(poses[owner])) * 3u +
                     tileX - MinimapMarkerLayout::CellX(poses[owner]));
-                const uint16_t blendName = blendCells_[owner][nextBank[owner]][localTile];
+                const uint8_t nextBank = MinimapMarkerLayout::NextTileBank(
+                    markers_[owner].blendBankBits, localTile);
+                const uint16_t blendName = blendCells_[owner][nextBank][localTile];
                 const uint16_t blendIndex = static_cast<uint16_t>(
                     (blendName & 0x0fffu) - cellBaseOffset_);
                 volatile uint8_t* blend = cells_ + static_cast<uint32_t>(blendIndex) * 32u;
@@ -204,21 +213,52 @@ private:
                     const volatile uint8_t* ground = cells_ + static_cast<uint32_t>(baseIndex) * 32u;
                     for (uint8_t byte = 0u; byte < 32u; ++byte) blend[byte] = ground[byte];
                 }
-                for (uint8_t markerIndex = 0u; markerIndex < kMarkerCount; ++markerIndex)
+                // Draw the player last so the direction arrow remains visible.
+                for (uint8_t remaining = kMarkerCount; remaining > 0u; --remaining)
                 {
+                    const uint8_t markerIndex = static_cast<uint8_t>(remaining - 1u);
                     if (!MinimapMarkerLayout::CoversTile(poses[markerIndex], tileX, tileY)) continue;
                     OverlayMarkerTile(blend, tileX, tileY, markerIndex, poses[markerIndex]);
                 }
                 map_[mapIndex] = blendName;
             }
-        for (uint8_t i = 0u; i < kMarkerCount; ++i)
-            if (poses[i].visible) markers_[i].blendBank = nextBank[i];
+        }
+        dirtyTiles_.Clear();
         markersDirty_ = false;
     }
 
     void OverlayMarkerTile(volatile uint8_t* blend, uint8_t tileX, uint8_t tileY,
                            uint8_t markerIndex, const MinimapMarkerLayout::Pose& pose)
     {
+        if (markerIndex != 0u)
+        {
+            // Only the 25 nontransparent diamond pixels are candidates; avoid
+            // scanning the full sprite and dividing headings for every NPC.
+            const int16_t offsetX = static_cast<int16_t>(tileX * 8u) - pose.pixelX;
+            for (uint8_t y = 0u; y < 8u; ++y)
+            {
+                const int16_t spriteY = static_cast<int16_t>(tileY * 8u + y) - pose.pixelY;
+                int16_t first = 0, last = 0;
+                if (!MinimapMarkerLayout::NpcDiamondSpan(spriteY, first, last)) continue;
+                first -= offsetX;
+                last -= offsetX;
+                if (first < 0) first = 0;
+                if (last > 7) last = 7;
+                const int16_t dy = spriteY > 7 ? spriteY - 7 : 7 - spriteY;
+                for (int16_t x = first; x <= last; ++x)
+                {
+                    const int16_t dx = x + offsetX - 7;
+                    const int16_t distance = (dx < 0 ? -dx : dx) + dy;
+                    const uint8_t color = distance <= 1 ? 14u : (markerIndex == 1u ? 3u : 1u);
+                    const uint8_t byteIndex = static_cast<uint8_t>(y * 4u + (x >> 1u));
+                    const uint8_t previous = blend[byteIndex];
+                    blend[byteIndex] = (x & 1u)
+                        ? static_cast<uint8_t>((previous & 0xf0u) | color)
+                        : static_cast<uint8_t>((previous & 0x0fu) | (color << 4u));
+                }
+            }
+            return;
+        }
         for (uint8_t y = 0u; y < 8u; ++y)
         {
             const int16_t spriteY = static_cast<int16_t>(tileY * 8u + y) - pose.pixelY;
@@ -228,7 +268,6 @@ private:
                 const int16_t spriteX = static_cast<int16_t>(tileX * 8u + x) - pose.pixelX;
                 if (spriteX < 0 || spriteX >= 16) continue;
                 uint8_t color = 0u;
-                if (markerIndex == 0u)
                 {
                     const uint8_t arrowTile = static_cast<uint8_t>(
                         (spriteY >> 3u) * 2u + (spriteX >> 3u));
@@ -239,16 +278,6 @@ private:
                     const uint8_t packed = cells_[static_cast<uint32_t>(arrowIndex) * 32u +
                         (spriteY & 7u) * 4u + ((spriteX & 7u) >> 1u)];
                     color = (spriteX & 1) ? (packed & 0x0fu) : (packed >> 4u);
-                }
-                else
-                {
-                    // Small diamond for an NPC, centered on exactly the same
-                    // map coordinate as the player's directional arrow.
-                    const int16_t dx = spriteX - 7;
-                    const int16_t dy = spriteY - 7;
-                    const int16_t distance = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-                    if (distance <= 3)
-                        color = distance <= 1 ? 14u : (markerIndex == 1u ? 3u : 1u);
                 }
                 if (color == 0u) continue;
                 const uint8_t byteIndex = static_cast<uint8_t>(y * 4u + (x >> 1u));
@@ -422,7 +451,7 @@ private:
                     names[(kMarkerAtlasY + y) * kMapWidth + x] = pattern;
             }
         }
-        for (uint8_t tile = 0u; tile < kBlendCellCount; ++tile)
+        for (uint16_t tile = 0u; tile < kBlendCellCount; ++tile)
         {
             memset(cells + static_cast<size_t>(cellCount) * 32u, 0, 32u);
             names[kBlendAtlasY * kMapWidth + tile] = cellCount++;
@@ -496,6 +525,7 @@ private:
     volatile uint8_t* cells_ = nullptr;
     uint16_t baseMap_[kImageCells * kImageCells]{};
     MarkerState markers_[kMarkerCount]{};
+    MinimapMarkerLayout::DirtyTiles dirtyTiles_{};
     uint16_t markerCells_[8u][4u]{};
     uint16_t blendCells_[kMarkerCount][kBlendBanksPerMarker][kBlendTiles]{};
     uint16_t cellBaseOffset_ = 0u;
@@ -515,4 +545,6 @@ private:
                   "arrow pattern names must stay below the visible viewport");
     static_assert(kBlendAtlasY < kMapWidth,
                   "blend pattern names must remain inside the tilemap page");
+    static_assert(kBlendAtlasY * kMapWidth + kBlendCellCount <= kMapWidth * kMapWidth,
+                  "all blend pattern names must fit in the tilemap page");
 };

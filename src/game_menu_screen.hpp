@@ -37,6 +37,8 @@ inline void Draw(const State& state)
         else if (selection.mode->id == Mode::AutoLap)
             SRL::Debug::Print(3, 18, AUTO_LAP_PHYSICS_DRIVER ?
                              "PILOTO: FISICA/TCOL" : "ROTA GUIADA: PROTOTIPO");
+        else if (selection.mode->id == Mode::AutoLapRails)
+            SRL::Debug::Print(3, 18, "PILOTO: TRILHOS PATH");
         SRL::Debug::Print(3, 20, "A/START: INICIAR");
     }
     else

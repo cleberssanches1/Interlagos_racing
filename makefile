@@ -26,9 +26,10 @@ SGL_MAX_WORKS = 64              # Number of works that can be used
 PHYSICS_POC_MODE ?= 1
 AUDIO_PROFILE ?= 1
 # Detailed Master-frame phase telemetry (HUD rows M/P/L and long-stall capture).
-# Current diagnostic build keeps it enabled. For a normal release, use
-# make MASTER_FRAME_PHASE_TELEMETRY=0 to recover High Work RAM headroom.
-MASTER_FRAME_PHASE_TELEMETRY ?= 1
+# Enable with make MASTER_FRAME_PHASE_TELEMETRY=1 when profiling.
+MASTER_FRAME_PHASE_TELEMETRY ?= 0
+# Media/pico de faces da pista e carros a cada 10 segundos (1=mostrar).
+VDP1_POLY10_TELEMETRY ?= 1
 # 1 = performance-only diagnostic HUD; hides car/path/ground-position readouts.
 # Use 0 to restore the older development overlays.
 PERFORMANCE_TELEMETRY_ONLY ?= 1
@@ -44,15 +45,30 @@ AUTO_LAP_NPC_RAILS ?= 1
 # 1 = omit NPC runtime .text (track/Auto Lap boot). 0 = full NPC after heap OK.
 # 0 = mesh CAR1 no NPC; 1 = pose/cruzes only (menos .text)
 AUTO_LAP_NPC_SLIM ?= 0
+# Numero de NPCs no autolap em trilhos (0..19), alem do carro principal.
+# Recompile tudo ao alterar: make -B build AUTO_LAP_RAIL_NPC_COUNT=5
+AUTO_LAP_RAIL_NPC_COUNT ?= 19
+# Perfil A/B do autolap em trilhos: 1 mostra tempos e contadores.
+AUTO_LAP_RAIL_PROFILE ?= 1
+# 0 desativa apenas desenho dos NPCs no modo trilhos; simulacao continua.
+AUTO_LAP_RAIL_NPC_RENDER ?= 1
+# LOD dos carros fora do foco no autolap em trilhos: distancias em segmentos.
+# Abaixo de LOD2 usa LOD1; de LOD2 ate antes de LOD3 usa LOD2.
+# 0 e 5: todos comecam em LOD2 e mudam para LOD3 aos 5 segmentos.
+AUTO_LAP_CAR_LOD2_SEGMENTS ?= 0
+AUTO_LAP_CAR_LOD3_SEGMENTS ?= 5
+# 1 = show rail movement diagnostics and NPC pose markers; 0 = hide them.
+# Recompile after changing: make -B build AUTO_LAP_RAIL_HEADING_DIAG=1
+AUTO_LAP_RAIL_HEADING_DIAG ?= 0
 # Voltas cronometradas do Time Attack (1..12). Futuramente ajustavel no menu.
 TIME_ATTACK_LAPS ?= 3
 # Temporarily disable the minimap while exposing runtime diagnostics.
 # Re-enable with: make MINIMAP_HUD=1
 MINIMAP_HUD ?= 1
 # Memory-pool readout sampled every ten seconds; set to 0 for release builds.
-PHYS_ENABLE_MEM10_OVERLAY ?= 1
+PHYS_ENABLE_MEM10_OVERLAY ?= 0
 # Emit detailed memory/texture state only when a tail segment is soft-admitted.
-TRACK_FAILURE_TELEMETRY ?= 1
+TRACK_FAILURE_TELEMETRY ?= 0
 # Sample named track-stage LWR deltas; disable after the long-run diagnosis.
 TRACK_LWR_STAGE_TRACE ?= 0
 # Fase C calibration: HUD peak face/vert used vs capacity per window segment.
@@ -90,12 +106,17 @@ SRL_CUSTOM_CCFLAGS += -DTRACK_LOD0_SEGMENTS=$(TRACK_LOD0_SEGMENTS) -DTRACK_LOD1_
 SRL_CUSTOM_CCFLAGS += -DTRACK_CART_RESERVE_AFTER_TCOL_KIB=$(TRACK_CART_RESERVE_AFTER_TCOL_KIB)
 SRL_CUSTOM_CCFLAGS += -DTRACK_BAKED_LIGHTING=$(TRACK_BAKED_LIGHTING)
 SRL_CUSTOM_CCFLAGS += -DMASTER_FRAME_PHASE_TELEMETRY=$(MASTER_FRAME_PHASE_TELEMETRY)
+SRL_CUSTOM_CCFLAGS += -DVDP1_POLY10_TELEMETRY=$(VDP1_POLY10_TELEMETRY)
 SRL_CUSTOM_CCFLAGS += -DPERFORMANCE_TELEMETRY_ONLY=$(PERFORMANCE_TELEMETRY_ONLY)
 SRL_CUSTOM_CCFLAGS += -DSPEEDOMETER_HUD=$(SPEEDOMETER_HUD)
 SRL_CUSTOM_CCFLAGS += -DGAME_MENU_ENABLED=$(GAME_MENU_ENABLED)
 SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_PHYSICS_DRIVER=$(AUTO_LAP_PHYSICS_DRIVER)
 SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_NPC_RAILS=$(AUTO_LAP_NPC_RAILS)
 SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_NPC_SLIM=$(AUTO_LAP_NPC_SLIM)
+SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_RAIL_NPC_COUNT=$(AUTO_LAP_RAIL_NPC_COUNT)
+SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_RAIL_PROFILE=$(AUTO_LAP_RAIL_PROFILE) -DAUTO_LAP_RAIL_NPC_RENDER=$(AUTO_LAP_RAIL_NPC_RENDER)
+SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_CAR_LOD2_SEGMENTS=$(AUTO_LAP_CAR_LOD2_SEGMENTS) -DAUTO_LAP_CAR_LOD3_SEGMENTS=$(AUTO_LAP_CAR_LOD3_SEGMENTS)
+SRL_CUSTOM_CCFLAGS += -DAUTO_LAP_RAIL_HEADING_DIAG=$(AUTO_LAP_RAIL_HEADING_DIAG)
 SRL_CUSTOM_CCFLAGS += -DTIME_ATTACK_LAPS=$(TIME_ATTACK_LAPS)
 SRL_CUSTOM_CCFLAGS += -DMINIMAP_HUD=$(MINIMAP_HUD)
 

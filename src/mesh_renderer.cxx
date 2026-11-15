@@ -5,6 +5,9 @@
 #endif
 
 #include "sgl_poly_renderer.hpp"
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+#include "sh2_frt_profiler.hpp"
+#endif
 #include <algorithm>
 
 MeshRenderer::MeshRenderer(ModelObject& model, bool isSmooth, const Config& cfg)
@@ -77,6 +80,11 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
 {
     lastRenderFaceCount_ = 0;
     lastRenderMeshCount_ = 0;
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    lastRailMatrixTicks_ = 0u;
+    lastRailDrawTicks_ = 0u;
+    uint16_t matrixStart = railProfiling_ ? Sh2FrtProfiler::Now() : 0u;
+#endif
     SRL::Scene3D::PushMatrix();
     SRL::Scene3D::Translate(position + offset_);
     if (config_.rotateModelX180)
@@ -92,6 +100,9 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
     }
     SRL::Scene3D::Scale(scale_);
     SRL::Scene3D::Translate(-config_.modelCenter);
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    if (railProfiling_) lastRailMatrixTicks_ += Sh2FrtProfiler::Elapsed(matrixStart, Sh2FrtProfiler::Now());
+#endif
     size_t drawnMesh = SIZE_MAX;
 
     auto drawMeshWithTransform = [&](size_t meshId)
@@ -99,6 +110,9 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
         if (meshId >= model_.GetMeshCount()) return;
         if (meshId == skipMeshId_) return;
 
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+        if (railProfiling_) matrixStart = Sh2FrtProfiler::Now();
+#endif
         SRL::Scene3D::PushMatrix();
         if (meshId < meshLocalTransforms_.size())
         {
@@ -113,7 +127,18 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
             }
         }
 
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+        uint16_t drawStart = 0u;
+        if (railProfiling_)
+        {
+            drawStart = Sh2FrtProfiler::Now();
+            lastRailMatrixTicks_ += Sh2FrtProfiler::Elapsed(matrixStart, drawStart);
+        }
+#endif
         const uint32_t facesDrawn = DrawMesh(meshId);
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+        if (railProfiling_) lastRailDrawTicks_ += Sh2FrtProfiler::Elapsed(drawStart, Sh2FrtProfiler::Now());
+#endif
         if (facesDrawn > 0u)
         {
             drawnMesh = meshId;
@@ -125,7 +150,13 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
 #endif
         }
 
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+        if (railProfiling_) matrixStart = Sh2FrtProfiler::Now();
+#endif
         SRL::Scene3D::PopMatrix();
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+        if (railProfiling_) lastRailMatrixTicks_ += Sh2FrtProfiler::Elapsed(matrixStart, Sh2FrtProfiler::Now());
+#endif
     };
 
     const size_t configuredOrderCount = std::min(config_.drawOrderCount, config_.drawOrder.size());
@@ -151,7 +182,13 @@ void MeshRenderer::Render(const SRL::Math::Types::Vector3D& position,
         SRL::Debug::Print(1, 10, "MeshRenderer Render target:%d", (int)drawnMesh);
     }
 
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    if (railProfiling_) matrixStart = Sh2FrtProfiler::Now();
+#endif
     SRL::Scene3D::PopMatrix();
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    if (railProfiling_) lastRailMatrixTicks_ += Sh2FrtProfiler::Elapsed(matrixStart, Sh2FrtProfiler::Now());
+#endif
 }
 
 uint32_t MeshRenderer::DrawMesh(size_t meshId)

@@ -551,6 +551,49 @@ struct CarPipeline
     }
 };
 
+// Models and renderers live for the whole race. ModelObject uploads its
+// embedded textures at load time; the track texture heap must start afterward.
+struct CarLodAssets
+{
+    std::unique_ptr<ModelObject> model2, model3;
+    std::unique_ptr<MeshRenderer> renderer2, renderer3;
+
+    static void Load(const char* const* paths, size_t count,
+                     std::unique_ptr<ModelObject>& model,
+                     std::unique_ptr<MeshRenderer>& renderer,
+                     const Vector3D& light)
+    {
+        SRL::Cd::ChangeDir((const char*)0);
+        const char* path = CdAssetDomain::ResolveExistingPath(paths, count);
+        if (!path) return;
+        const uint16_t textureStart = SRL::VDP1::GetTextureCount();
+        model = std::make_unique<ModelObject>(path, kCarGouraudOffset, false, 0, false, true, false);
+        if (!model || !model->GetMeshCount() || !model->GetFaceCount() ||
+            (model->GetTextureCount() > 0 &&
+             static_cast<size_t>(SRL::VDP1::GetTextureCount() - textureStart) < model->GetTextureCount()))
+        {
+            model.reset();
+            SRL::VDP1::ResetTextureHeap(textureStart);
+            return;
+        }
+        model->ForceSortMode(SRL::Types::Attribute::SortMode::Minimum);
+        model->ForceUnlitKeepTextures();
+        MeshRenderer::Config config{};
+        config.modelCenter = ComputeCarModelCenter(model.get(), static_cast<uint32_t>(model->GetMeshCount()), model->IsSmooth());
+        config.lightDirection = light;
+        config.rotateModelX180 = true;
+        config.rotateModelZ180 = true;
+        renderer = std::make_unique<MeshRenderer>(*model, model->IsSmooth(), config);
+    }
+    void Initialize(const Vector3D& light)
+    {
+        static constexpr const char* lod2[] = {"CD/DATA/F1LOD2.NYA;1", "DATA/F1LOD2.NYA;1", "F1LOD2.NYA;1", "F1LOD2.NYA"};
+        static constexpr const char* lod3[] = {"CD/DATA/F1LOD3.NYA;1", "DATA/F1LOD3.NYA;1", "F1LOD3.NYA;1", "F1LOD3.NYA"};
+        Load(lod2, sizeof(lod2)/sizeof(lod2[0]), model2, renderer2, light);
+        Load(lod3, sizeof(lod3)/sizeof(lod3[0]), model3, renderer3, light);
+    }
+};
+
 // Executa a carga CD -> cart (4MB) e opcionalmente cart -> WRAM.
 static CarPipeline LoadCarPipeline(const char* const* paths, size_t pathCount, bool makeWramCopy, size_t gouraudOffset)
 {
@@ -1251,6 +1294,8 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
     LogPocRam(8, "RAM car");
 
     Vector3D lightDirection = Vector3D(0.35, -0.15, 0.35);
+    CarLodAssets carLods{};
+    if (renderCar && carValid) carLods.Initialize(lightDirection);
     SRL::Types::HighColor lightColor = SRL::Types::HighColor::FromRGB555(31, 31, 31);
     SRL::Scene3D::SetDirectionalLight(lightDirection);
     SRL::Scene3D::LightSetColor(lightColor);
@@ -1295,6 +1340,7 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
                                   kCarGouraudOffset);
         carPtr = carPipe.ActiveModel();
         carValid = carPipe.Loaded();
+        if (carValid) carLods.Initialize(lightDirection);
     }
 
     if (trackSystemReady && carValid && !carLoadedBeforeTrack)
@@ -1448,6 +1494,9 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
                                                                static_cast<Game::ICarPhysics*>(&carPhysics),
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
+    loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
+    loopContext.carLod2Renderer = carLods.renderer2.get();
+    loopContext.carLod3Renderer = carLods.renderer3.get();
     if (selection.mode->id == GameMenu::Mode::TimeAttack)
     {
         loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
@@ -1734,11 +1783,6 @@ int GameApp::Run()
         carPtr = carPipe.ActiveModel();
         carValid = carPipe.Loaded();
         SyncLoadedCarState(carPtr, carValid, logCar, carWasSmooth, isSmoothMesh, faceCount, vertexCount, meshCount);
-        if (renderTrack && trackSystemReady)
-        {
-            // Protect car texture slots from track-heap recycle/residency rebuild.
-            trackSystem.RebaseTrackTextureHeapBase();
-        }
         // Boot-time RAM snapshot for car load disabled to keep runtime HUD focused
         // on track streaming and slide diagnostics.
 
@@ -1746,6 +1790,10 @@ int GameApp::Run()
         modelCenter = ComputeCarModelCenter(carPtr, meshCount, isSmoothMesh);
         modelOffset = Vector3D(-modelCenter.X, -modelCenter.Y, -modelCenter.Z);
     }
+    CarLodAssets carLods{};
+    if (renderCar && carValid) carLods.Initialize(lightDirection);
+    if (renderTrack && trackSystemReady && renderCar && carValid)
+        trackSystem.RebaseTrackTextureHeapBase();
     if (renderTrack && renderCar && forceSolidCarWhenTrack && carValid && carPtr)
     {
         carPtr->ForceSolidColorPreserveDisplay(SRL::Types::HighColor::FromRGB555(20, 20, 20));
@@ -1864,11 +1912,15 @@ int GameApp::Run()
                                                                hudSystem,
                                                                enableRuntimeSimulation,
                                                                GameMenu::StartsAutoLap(selection.mode->id),
-                                                               selection.mode->id != GameMenu::Mode::TimeAttack,
+                                                               selection.mode->id != GameMenu::Mode::TimeAttack &&
+                                                                   selection.mode->id != GameMenu::Mode::AutoLapRails,
                                                                static_cast<Game::ITrackCollisionQuery*>(&trackCollision),
                                                                static_cast<Game::ICarPhysics*>(&carPhysics),
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
+    loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
+    loopContext.carLod2Renderer = carLods.renderer2.get();
+    loopContext.carLod3Renderer = carLods.renderer3.get();
     if (selection.mode->id == GameMenu::Mode::TimeAttack)
     {
         loopContext.timeAttackLaps = TIME_ATTACK_LAPS;

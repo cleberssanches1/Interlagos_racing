@@ -55,6 +55,13 @@ public:
     size_t LastMeshDrawn() const { return lastMeshId_; }
     uint32_t LastRenderFaceCount() const { return lastRenderFaceCount_; }
     uint32_t LastRenderMeshCount() const { return lastRenderMeshCount_; }
+    uint32_t ModelFaceCount() const { return static_cast<uint32_t>(model_.GetFaceCount()); }
+    uint32_t ModelVertexCount() const { return static_cast<uint32_t>(model_.GetVertexCount()); }
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    void SetRailProfiling(bool enabled) { railProfiling_ = enabled; }
+    uint32_t LastRailMatrixTicks() const { return lastRailMatrixTicks_; }
+    uint32_t LastRailDrawTicks() const { return lastRailDrawTicks_; }
+#endif
 
 private:
     void ComputeMeshCenters();
@@ -72,6 +79,11 @@ private:
     size_t lastMeshId_{SIZE_MAX};
     uint32_t lastRenderFaceCount_{0};
     uint32_t lastRenderMeshCount_{0};
+#if defined(AUTO_LAP_RAIL_PROFILE) && AUTO_LAP_RAIL_PROFILE
+    uint32_t lastRailMatrixTicks_{0};
+    uint32_t lastRailDrawTicks_{0};
+    bool railProfiling_{false};
+#endif
     std::vector<SRL::Math::Types::Vector3D> meshCenters_;
     std::vector<LocalTransform> meshLocalTransforms_;
     SRL::Math::Types::Angle bodyPitch_{kAngleZero};

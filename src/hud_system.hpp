@@ -87,13 +87,7 @@ public:
                                    uint32_t submittedTrackFaces,
                                    uint32_t submittedCarFaces)
     {
-#if !PERFORMANCE_TELEMETRY_ONLY
-        PresentPolygonBudgetOverlay(vblankCounter,
-                                    submittedTrackFaces,
-                                    submittedCarFaces);
-#else
         (void)vblankCounter;
-#endif
 
         if (!enableRuntimeStatsLogs) return;
 
@@ -159,6 +153,19 @@ public:
         peakVdp1Used_ = 0;
     }
 
+#ifndef VDP1_POLY10_TELEMETRY
+#define VDP1_POLY10_TELEMETRY 1
+#endif
+    void PresentPolygonTelemetry(uint32_t vblankCounter, uint32_t trackFaces,
+                                 uint32_t carFaces)
+    {
+#if VDP1_POLY10_TELEMETRY
+        PresentPolygonBudgetOverlay(vblankCounter, trackFaces, carFaces);
+#else
+        (void)vblankCounter; (void)trackFaces; (void)carFaces;
+#endif
+    }
+
 private:
     SpeedometerSystem* speedometer_ = nullptr;
     MinimapSystem* minimap_ = nullptr;
@@ -180,10 +187,21 @@ private:
         if (!polygonSampleVblankValid_)
         {
             polygonSampleStartVblank_ = vblankCounter;
+            polygonInstantStartVblank_ = vblankCounter;
             polygonSampleVblankValid_ = true;
+            // Row 24 belongs to the camera controls and is rewritten every frame.
+            SRL::Debug::Print(0, 9, "POLY10 aguardando 10 segundos       ");
         }
 
         const uint32_t submittedFacesNow = submittedTrackFaces + submittedCarFaces;
+        if ((vblankCounter - polygonInstantStartVblank_) >= kDisplayRefreshHz)
+        {
+            SRL::Debug::Print(0, 8, "POLY1 F:%u T:%u C:%u             ",
+                              static_cast<unsigned>(submittedFacesNow),
+                              static_cast<unsigned>(submittedTrackFaces),
+                              static_cast<unsigned>(submittedCarFaces));
+            polygonInstantStartVblank_ = vblankCounter;
+        }
         polygonTrackFacesAccum_ += submittedTrackFaces;
         polygonCarFacesAccum_ += submittedCarFaces;
         ++polygonSampleFrames_;
@@ -202,29 +220,22 @@ private:
             : 1u;
         const uint32_t averageTrackFaces = polygonTrackFacesAccum_ / sampleFrames;
         const uint32_t averageCarFaces = polygonCarFacesAccum_ / sampleFrames;
-        const uint32_t averageFaces = averageTrackFaces + averageCarFaces;
+        const uint32_t averageFaces = (polygonTrackFacesAccum_ + polygonCarFacesAccum_) / sampleFrames;
         const int32_t peakMargin = static_cast<int32_t>(kPolygonBudget) -
                                    static_cast<int32_t>(polygonPeakFaces_);
 
-        // Row 17 is independent from optional verbose HUD telemetry. It is
-        // refreshed by real VBlank time every ten seconds.
+        // Updated by elapsed VBlank time, independently of memory telemetry.
+        SRL::Debug::Print(0, 9, "POLY10 A:%u P:%u M:%d T:%u C:%u   ",
+                          static_cast<unsigned>(averageFaces),
+                          static_cast<unsigned>(polygonPeakFaces_),
+                          static_cast<int>(peakMargin),
+                          static_cast<unsigned>(averageTrackFaces),
+                          static_cast<unsigned>(averageCarFaces));
 #ifndef PHYS_ENABLE_MEM10_OVERLAY
 #define PHYS_ENABLE_MEM10_OVERLAY 1
 #endif
 #if PHYS_ENABLE_MEM10_OVERLAY
-        SRL::Debug::Print(0, 17, "POLY10 T:%u C:%u A:%u P:%u M:%d",
-                          static_cast<unsigned>(averageTrackFaces),
-                          static_cast<unsigned>(averageCarFaces),
-                          static_cast<unsigned>(averageFaces),
-                          static_cast<unsigned>(polygonPeakFaces_),
-                          static_cast<int>(peakMargin));
-
         PresentMemoryBudgetOverlay();
-#else
-        (void)averageTrackFaces;
-        (void)averageCarFaces;
-        (void)averageFaces;
-        (void)peakMargin;
 #endif
 
         polygonSampleStartVblank_ = vblankCounter;
@@ -279,6 +290,7 @@ private:
     uint32_t heapPctFiltered_ = 0;
     bool heapPctFilterInit_ = false;
     uint32_t polygonSampleStartVblank_ = 0u;
+    uint32_t polygonInstantStartVblank_ = 0u;
     uint32_t polygonTrackFacesAccum_ = 0u;
     uint32_t polygonCarFacesAccum_ = 0u;
     uint32_t polygonSampleFrames_ = 0u;

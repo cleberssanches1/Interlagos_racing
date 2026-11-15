@@ -486,4 +486,9 @@ void CarSystem::SubmitRender(RenderPipeline& pipeline, bool logStats)
         SRL::Math::Types::Angle::FromDegrees(SRL::Math::Types::Fxp::BuildRaw(renderYawDeg << 16));
     pipeline.Enqueue(*renderer_, worldPosition_, yaw, logStats);
 }
+
+void CarSystem::ApplyNpcWheelSteering(int16_t steering)
+{
+    if (renderer_) wheelRig_.Apply(*renderer_, steering, true);
+}
 } // namespace Game

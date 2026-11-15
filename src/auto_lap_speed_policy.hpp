@@ -146,7 +146,8 @@ inline int16_t BrakeApproachSpeed(int16_t targetKmh, int32_t distanceUnits)
 template <typename Route>
 inline int16_t RouteSpeed(const Route& route, size_t current,
                           int32_t carXRaw, int32_t carZRaw,
-                          int16_t* outBindingCornerLimitKmh = nullptr)
+                          int16_t* outBindingCornerLimitKmh = nullptr,
+                          bool enforceCurvatureWithSection = false)
 {
     const size_t count = route.centers.size();
     if (outBindingCornerLimitKmh) *outBindingCornerLimitKmh = kStraightMaxKmh;
@@ -172,7 +173,11 @@ inline int16_t RouteSpeed(const Route& route, size_t current,
                                            route.yawDeg[next]);
         const int16_t section = SectionTargetKmh(RouteSegmentId(route, next, 0));
         const int16_t curvature = CornerLimitKmh(turn, span);
-        const int16_t corner = section > 0 ? section : curvature;
+        // Rail cars turn on the route itself. A named section must not override
+        // a tighter geometric corner; physical Auto Lap keeps its tuned bands.
+        const int16_t corner = enforceCurvatureWithSection && turn > 5
+            ? (section > 0 ? Min(section, curvature) : curvature)
+            : (section > 0 ? section : curvature);
         if (corner < bindingLimit) bindingLimit = corner;
         envelope = Min(envelope, corner * corner +
                        kBrakeKmhSquaredPerWorldUnit * distance);

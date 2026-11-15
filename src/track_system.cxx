@@ -16614,6 +16614,7 @@ bool TrackSystem::Initialize(const Config& config)
 
 void TrackSystem::BeginFrame(uint32_t frameId)
 {
+    stabilizedSubmittedFacesThisFrame_ = 0u;
     surfaceQueryCallsLastFrame_ = surfaceQueryCallsThisFrame_;
     surfaceQueryFallbackHitsLastFrame_ = surfaceQueryFallbackHitsThisFrame_;
     surfaceQueryGlobalPassesLastFrame_ = surfaceQueryGlobalPassesThisFrame_;
@@ -18229,6 +18230,7 @@ void TrackSystem::RenderVisibleSegmentOrderStabilized(
             }
         }
         ++runtimeSafeRenderedThisFrame_;
+        stabilizedSubmittedFacesThisFrame_ += entry->renderer->LastDrawnFaces();
         const int sid = entry->id;
         if (renderedCountById &&
             sid > 0 && sid <= static_cast<int>(kTrackSegmentLimit))
@@ -20441,6 +20443,13 @@ void TrackSystem::EndFrame()
     PresentSegCapacityTelemetry();
     PresentPerFrameDebugOverlay();
     UpdateAdaptiveBudgetAfterFrame();
+}
+
+uint32_t TrackSystem::SubmittedTrackFacesThisFrame() const
+{
+    return kEnableTrackRuntimeStabilization
+        ? stabilizedSubmittedFacesThisFrame_
+        : coordinator_.Telemetry().submittedTrackFaces;
 }
 
 bool TrackSystem::FindNearestSegment(const Vector3D& worldPosition,
