@@ -21,17 +21,25 @@ inline T* Sh2CacheThrough(T* ptr)
 class SimulationTask final : public SRL::Types::ITask
 {
 public:
+    using PostStep = void (*)(void*);
+
     void Configure(const SimulationPayload* input,
                    SimulationPayload* output,
                    Game::IGameplayTick* gameplayTick,
                    Game::ICarPhysics* carPhysics,
-                   Game::ITrackCollisionQuery* trackCollision)
+                   Game::ITrackCollisionQuery* trackCollision,
+                   PostStep postStep = nullptr,
+                   void* postCtx = nullptr)
     {
         input_ = input;
         output_ = output;
         gameplayTick_ = gameplayTick;
         carPhysics_ = carPhysics;
         trackCollision_ = trackCollision;
+        // Cache-through only. A cached store on this line would write back
+        // over the Slave's done flag, or hide the callback pointer.
+        *Sh2CacheThrough(&postStep_) = postStep;
+        *Sh2CacheThrough(&postCtx_) = postCtx;
     }
 
     uint16_t LastTicks() const
@@ -87,6 +95,15 @@ private:
             state.resetRequested = false;
         }
         outputView->frameState = state;
+        // NPC rails run after CarPhysics::Step, on this same CPU, before the
+        // Master is allowed to observe the job. doneFlag_ stays clear until
+        // the mailbox write inside the callback has returned.
+        PostStep const step = *Sh2CacheThrough(&postStep_);
+        void* const ctx = *Sh2CacheThrough(&postCtx_);
+        if (step != nullptr && ctx != nullptr)
+        {
+            step(ctx);
+        }
         *Sh2CacheThrough(&lastTicks_) = Sh2FrtProfiler::Elapsed(startTicks, Sh2FrtProfiler::Now());
         *Sh2CacheThrough(&doneFlag_) = 1u;
     }
@@ -96,6 +113,12 @@ private:
     Game::IGameplayTick* gameplayTick_ = nullptr;
     Game::ICarPhysics* carPhysics_ = nullptr;
     Game::ITrackCollisionQuery* trackCollision_ = nullptr;
+    // 16 bytes keeps the callback pointer off the done-flag cache line
+    // without raising the class alignment (Saturn has no aligned delete).
+    uint8_t postStepPad_[16]{};
+    PostStep postStep_ = nullptr;
+    void* postCtx_ = nullptr;
+    uint8_t donePad_[16]{};
     volatile uint16_t lastTicks_ = 0;
     volatile uint8_t doneFlag_ = 0;
 };

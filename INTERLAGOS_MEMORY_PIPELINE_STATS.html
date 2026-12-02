@@ -176,36 +176,34 @@
             <strong>módulos do motor</strong> (esteira, céu, carro, física, som).
           </p>
           <p style="margin-top:10px">
-            Atualizado com <strong>B1</strong> (TRKRDR high OFF), <strong>C3</strong> (céu LWR0),
-            <strong>SEGCAP</strong> <code>sk:0</code>, gate TBKLOD2, baseline <code>MEM10</code>
-            <code>log8.png</code> e diagnóstico
-            <a href="./DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md">DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md</a>.
+            Números de capacidade vêm do mapa
+            <code>BuildDrop/Interlagos_racing.map</code> e dos ficheiros em
+            <code>cd/data</code> em 02/12/2026. O <code>MEM10</code> de outubro
+            (log5/log8) fica no gráfico histórico: aquele build tinha heap de 5 KiB.
           </p>
           <div class="ok-note" style="margin-top:14px">
-            Confirmados no código/cues: <code>PK B1 h:0 l:*</code> (só TRKRDRL),
-            <code>SPN ok … LWR0</code> (tile céu libertado), SEGCAP
-            <code>n/b/c:256/256/256 sk:0</code> → C1/C2 skip. Baseline log8 Cart
-            <strong>3634 KiB</strong> (+89 vs pré-TBKLOD2); ganho B1 Cart ~+0,8–1,2 MiB a
-            confirmar no reteste <code>MEM10 C:</code>.
+            Este ISO: LOD <strong>0/20/0</strong>, TRKRDR high fora do cartucho,
+            céu em <code>LWR0</code> depois do upload, 19 NPCs no trilho.
+            O índice SDR de 16 KiB saiu do <code>.bss</code> e o heap passou a
+            <strong>94 KiB</strong> (<code>0x060A8770</code>).
+            O espelho de km/h na Low tem 174 bytes. A imagem da tabela continua no <code>.data</code>.
           </div>
           <p class="meta">
-            Snapshot HTML: 2026-10-28 · cues
-            <code>BuildDrop_b1_trkrdr</code> / <code>C:\saturn\B1</code> ·
-            <code>BuildDrop_sky_c3</code> / <code>C:\saturn\SKYC3</code> ·
-            <code>BuildDrop_segcap</code> / <code>C:\saturn\SEGCAP</code> ·
-            baseline map <code>BuildDrop_npc_mesh5</code>
+            Snapshot HTML: 2026-12-02 · mapa <code>BuildDrop/Interlagos_racing.map</code> ·
+            ISO 20.193.280 bytes · diagnóstico de outubro
+            <a href="./DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md">DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md</a>
           </p>
         </div>
         <div class="kpis">
           <div class="kpi">
-            <div class="label">HWR heap (map mesh5)</div>
-            <div class="value" style="color:var(--crit)">5,0 KiB</div>
-            <div class="sub"><code>0x060bec00 → 0x060c0000</code></div>
+            <div class="label">HWR heap (mapa atual)</div>
+            <div class="value" style="color:var(--ok)">94 KiB</div>
+            <div class="sub"><code>0x060A8770 → 0x060C0000</code></div>
           </div>
           <div class="kpi">
-            <div class="label">MEM10 log8 (baseline)</div>
-            <div class="value" style="color:var(--ok)">C:3634</div>
-            <div class="sub">H:5 L:689 V1:206 V2:352 · pré-B1</div>
+            <div class="label">.text neste mapa</div>
+            <div class="value">531 KiB</div>
+            <div class="sub"><code>0x06004040</code> · size <code>0x84BA0</code></div>
           </div>
           <div class="kpi">
             <div class="label">LOD janela</div>
@@ -213,19 +211,19 @@
             <div class="sub">só lod_1 · 20×64²</div>
           </div>
           <div class="kpi">
-            <div class="label">TRKRDR high (B1)</div>
-            <div class="value" style="color:var(--ok)">OFF</div>
-            <div class="sub">lod0=0 · ~+1 MiB Cart est.</div>
+            <div class="label">.bss</div>
+            <div class="value">44 KiB</div>
+            <div class="sub">índice SDR saiu · eram +16 KiB</div>
           </div>
           <div class="kpi">
             <div class="label">Céu LWR (C3)</div>
             <div class="value" style="color:var(--ok)">LWR0</div>
-            <div class="sub">tile free pós-NBG0 · 16–40 KiB</div>
+            <div class="sub">tile livre depois do NBG0</div>
           </div>
           <div class="kpi">
-            <div class="label">SEGCAP slack</div>
-            <div class="value" style="color:var(--warn)">sk:0</div>
-            <div class="sub">n=b=c=256 · C1/C2 skip</div>
+            <div class="label">NPCs no trilho</div>
+            <div class="value">19</div>
+            <div class="sub">PATH na Low · uma malha</div>
           </div>
         </div>
       </div>
@@ -249,15 +247,15 @@
         </div>
         <div class="step">
           <strong>4. Simulação</strong>
-          <span>Física/Auto Lap em <span class="tag hwr">HWR</span> .text. PATH + rota NPC em <span class="tag lwr">LWR</span>.</span>
+          <span>Slave: <code>CarPhysics</code> no TCOL do cartucho e, no fim, os 19 NPCs. PATH, índice SDR e km/h na <span class="tag lwr">LWR</span>.</span>
         </div>
         <div class="step">
           <strong>5. Render 3D</strong>
-          <span>Pista + carro + 1 NPC reuse → <span class="tag sgl">SGL</span> → <span class="tag vdp1">VDP1</span>.</span>
+          <span>Master: esteira + jogador + NPCs com a pose publicada → <span class="tag sgl">SGL</span> → <span class="tag vdp1">VDP1</span>.</span>
         </div>
         <div class="step">
           <strong>6. HUD / céu</strong>
-          <span><span class="tag vdp2">VDP2</span> NBG. C3: bitmap céu só em VRAM (<code>LWR0</code>). <code>MEM10</code> / SEGCAP.</span>
+          <span><span class="tag vdp2">VDP2</span>: NBG0 céu, NBG1 mapa, NBG2 velocímetro, NBG3 telemetria. O céu larga a Low (<code>LWR0</code>).</span>
         </div>
       </div>
     </section>
@@ -282,7 +280,7 @@
             <span class="tag lwr">LWR GEO/MAT</span>
             <span class="tag cart">Cart packs</span>
             <span class="tag vdp1">VDP1 tex</span>
-            <span class="tag sgl">~1350 faces</span>
+            <span class="tag sgl">~1350 faces est.</span>
           </div>
         </div>
         <div class="module-card">
@@ -299,11 +297,11 @@
         <div class="module-card">
           <h3>Carro 3D</h3>
           <p>
-            Mesh <code>CAR1.NYA</code> + <code>MeshRenderer</code> (jogador; NPC reutiliza
-            o mesmo mesh quando rails=1). ~118 faces no orçamento SGL.
+            Mesh <code>CAR1.NYA</code> (48 KiB) no cartucho. O jogador e os 19 NPCs
+            reutilizam a mesma malha. Na largada do vídeo 5 a lista passou de 2200 quads.
           </p>
           <div class="pools">
-            <span class="tag cart">Cart ~47 KiB</span>
+            <span class="tag cart">Cart 48 KiB</span>
             <span class="tag vdp1">VDP1 / SGL</span>
             <span class="tag hwr">.text render</span>
           </div>
@@ -311,13 +309,14 @@
         <div class="module-card">
           <h3>Física / plant</h3>
           <p>
-            <code>CarPhysics</code> + mapa <code>TCOL.BIN</code> (solo/paredes) no Cart.
-            Independente do LOD visual. PATH/Auto Lap em LWR quando HWR está apertada.
+            <code>CarPhysics</code> lê <code>TCOL.BIN</code> (917 KiB) no cartucho.
+            Os NPCs leem <code>PATH.NYA</code> (11 KiB) e o espelho de km/h na Low.
+            O índice SDR (16 KiB) também mora na Low.
           </p>
           <div class="pools">
-            <span class="tag cart">TCOL ~917 KiB</span>
-            <span class="tag hwr">.text sim</span>
-            <span class="tag lwr">PATH ~11 KiB</span>
+            <span class="tag cart">TCOL 917 KiB</span>
+            <span class="tag lwr">PATH 11 KiB</span>
+            <span class="tag lwr">SDR 16 KiB</span>
           </div>
         </div>
         <div class="module-card">
@@ -350,76 +349,85 @@
                 <td>Esteira</td>
                 <td><code>TRKRDRL</code> + <code>TBKLOD0</code></td>
                 <td><span class="tag cart">Cart</span> + <span class="tag vdp1">VDP1</span> + <span class="tag lwr">LWR</span></td>
-                <td>~396 + ~335 Cart; ~1350 faces; LWR GEO/MAT da janela</td>
+                <td>398 + 335 KiB no cartucho; ~1350 faces é estimativa da janela</td>
               </tr>
               <tr>
                 <td>Background</td>
                 <td><code>SKY.tga</code> → NBG0</td>
                 <td><span class="tag vdp2">VDP2</span></td>
-                <td>~128 KiB fonte; residente em VRAM; LWR free (C3)</td>
+                <td>128 KiB de fonte; residente em VRAM; Low livre depois do upload</td>
               </tr>
               <tr>
                 <td>Carro</td>
                 <td><code>CAR1.NYA</code></td>
                 <td><span class="tag sgl">SGL</span> / <span class="tag vdp1">VDP1</span></td>
-                <td>~47 KiB Cart; ~118 faces (+118 se 1 NPC)</td>
+                <td>48 KiB no cartucho; uma malha para o jogador e os 19 NPCs</td>
               </tr>
               <tr>
                 <td>Física</td>
                 <td><code>TCOL.BIN</code> + sim SH-2</td>
                 <td><span class="tag cart">Cart</span> + <span class="tag hwr">HWR</span></td>
-                <td>~917 KiB TCOL; código em <code>.text</code>; PATH ~11 LWR</td>
+                <td>917 KiB TCOL no cartucho; PATH 11 KiB e índice SDR 16 KiB na Low</td>
               </tr>
               <tr>
                 <td>Som</td>
                 <td><code>ENGSD.WAV</code></td>
                 <td><span class="tag warn">Sound RAM</span></td>
-                <td>~172 KiB sample (SCSP); não compete com VDP1</td>
+                <td>172 KiB de amostra no SCSP; fora da disputa da VDP1</td>
+              </tr>
+              <tr>
+                <td>HUD</td>
+                <td><code>SPDHUD.TGA</code> + <code>MPHUD.TGA</code></td>
+                <td><span class="tag vdp2">VDP2</span> NBG2 / NBG1</td>
+                <td>60 + 60 KiB de fonte; a arte fica na VDP2, a telemetria na NBG3</td>
               </tr>
             </tbody>
           </table>
           <div class="note" style="margin-top:12px">
-            HUD (velocímetro/minimapa) também usa <span class="tag vdp2">VDP2</span> e fica
-            fora desta tabela de “motor de corrida”; custo baixo vs esteira/TCOL.
-            Dual SH-2: física pode ir no Slave; VDP1/VDP2/SCSP ficam no Master.
+            A fatia de <code>.text</code> por módulo não entra no gráfico: o mapa mede
+            531 KiB no total, sem partir isso por esteira ou física.
+            A Slave faz a física e os NPCs. VDP1, VDP2 e SCSP ficam na Master.
           </div>
         </div>
       </div>
     </section>
 
     <section class="panel">
-      <h2>3. Capacidades vs MEM10 livre (log8)</h2>
+      <h2>3. Capacidades vs MEM10 livre (outubro)</h2>
       <div class="grid-2">
         <div class="chart-box tall"><canvas id="chartPools"></canvas></div>
         <div class="chart-box tall"><canvas id="chartMem10"></canvas></div>
       </div>
       <div class="note" style="margin-top:14px">
-        Barras da esquerda = capacidade estrutural. Direita = <strong>livre KiB</strong> em
-        <code>log5</code> (pré-gate) vs <code>log8</code> (pós-gate TBKLOD2, <strong>pré-B1</strong>).
-        Cart +89 KiB; H/L/V1/V2 iguais nesse instante. Reteste B1 deve mostrar
-        <code>MEM10 C:</code> ~+800–1200 vs log8.
+        À esquerda, a capacidade deste ISO. O heap da High é 94 KiB, não os 5 KiB do mesh5.
+        À direita, o <code>MEM10</code> livre de outubro: <code>log5</code> antes do gate do
+        TBKLOD2 e <code>log8</code> depois, ainda pré-B1. Não há captura nova de
+        <code>MEM10</code> para o heap de 94 KiB.
       </div>
     </section>
 
     <section class="panel">
-      <h2>4. High Work RAM — partição mesh5</h2>
+      <h2>4. High Work RAM — partição deste ISO</h2>
       <div class="grid-2">
         <div class="chart-box tall"><canvas id="chartHwr"></canvas></div>
         <div>
           <table>
             <thead><tr><th>Região</th><th>Endereço / size</th><th>KiB</th></tr></thead>
             <tbody>
-              <tr><td>SGL/boot baixo</td><td><code>0x06000000 → 0x06004000</code></td><td>16</td></tr>
-              <tr><td>.text</td><td><code>0x929a0</code></td><td>586,4</td></tr>
-              <tr><td>.data / .bss / gaps</td><td>até heap</td><td>~145</td></tr>
-              <tr><td><strong>Heap malloc</strong></td><td><code>0x060bec00 → 0x060c0000</code></td><td><strong>5,0</strong></td></tr>
-              <tr><td>WorkArea SGL</td><td><code>0x060c0000</code> · <code>0x3c000</code></td><td>240</td></tr>
-              <tr><td>Cauda / TransList</td><td>até <code>0x060FFFFF</code></td><td>~16</td></tr>
+              <tr><td>Programa até <code>.data</code></td><td><code>0x06000000 → 0x06097ED0</code></td><td>607,7</td></tr>
+              <tr><td>.text (dentro disso)</td><td><code>0x06004040</code> · <code>0x84BA0</code></td><td>530,9</td></tr>
+              <tr><td>.data</td><td><code>0x06097ED0</code> · <code>0x1640</code></td><td>5,6</td></tr>
+              <tr><td>Alinhamento até <code>.bss</code></td><td>até <code>0x0609D730</code></td><td>16,5</td></tr>
+              <tr><td>.bss</td><td><code>0x0609D730</code> · <code>0xB040</code></td><td>44,1</td></tr>
+              <tr><td><strong>Heap malloc</strong></td><td><code>0x060A8770 → 0x060C0000</code></td><td><strong>94,1</strong></td></tr>
+              <tr><td>WorkArea SGL</td><td><code>0x060C0000</code> · reserva <code>0x3C000</code>, usada <code>0x3B458</code></td><td>240 / 237</td></tr>
+              <tr><td>Cauda</td><td><code>0x060FC000 → 0x06100000</code></td><td>16</td></tr>
             </tbody>
           </table>
-          <div class="note crit-note">
-            NPC mesh5: .text +~26,5 KiB vs BuildDrop rails0 → heap 33 → 5 KiB.
-            Rotas NPC estão em LWR; o vilão do heap é .text, não o PATH.
+          <div class="note">
+            O <code>.bss</code> perdeu os 16 KiB do índice <code>sSdrEntryById</code>.
+            O mesh5, com heap de 5 KiB, fica no gráfico de baixo como comparação.
+            PATH e o índice SDR estão na Low.
           </div>
         </div>
       </div>
@@ -435,12 +443,14 @@
             <thead><tr><th>Ficheiro</th><th>KiB</th><th>Estado c/ 0/20/0</th></tr></thead>
             <tbody>
               <tr><td><code>TRKRDR.BIN</code> high</td><td>1202</td><td><span class="tag ok">OFF — B1 (lod0=0)</span></td></tr>
-              <tr><td><code>TRKRDRL.BIN</code> low</td><td>396</td><td><span class="tag ok">único GEO primed</span></td></tr>
-              <tr><td><code>TCOL.BIN</code></td><td>917</td><td><span class="tag ok">solo/paredes</span></td></tr>
-              <tr><td><code>TBKLOD0.BIN</code></td><td>335</td><td><span class="tag ok">64² shared (lod1)</span></td></tr>
-              <tr><td><code>TBKLOD1.BIN</code></td><td>~0</td><td><span class="tag ok">stub alias</span></td></tr>
-              <tr><td><code>TBKLOD2.BIN</code></td><td>89</td><td><span class="tag ok">OFF — gated</span></td></tr>
-              <tr><td><code>PATH.NYA</code></td><td>11</td><td><span class="tag lwr">LWR</span> (não Cart steady)</td></tr>
+              <tr><td><code>TRKRDRL.BIN</code> low</td><td>397,7</td><td><span class="tag ok">único GEO primed</span></td></tr>
+              <tr><td><code>TCOL.BIN</code></td><td>917,1</td><td><span class="tag ok">solo/paredes</span></td></tr>
+              <tr><td><code>TBKLOD0.BIN</code></td><td>334,7</td><td><span class="tag ok">64² shared (lod1)</span></td></tr>
+              <tr><td><code>TBKLOD1.BIN</code></td><td>0</td><td><span class="tag ok">stub alias</span></td></tr>
+              <tr><td><code>TBKLOD2.BIN</code></td><td>88,7</td><td><span class="tag ok">OFF — gated</span></td></tr>
+              <tr><td><code>CAR1.NYA</code></td><td>48,2</td><td><span class="tag cart">Cart</span></td></tr>
+              <tr><td><code>PATH.NYA</code></td><td>11,3</td><td><span class="tag lwr">LWR</span></td></tr>
+              <tr><td>índice SDR</td><td>16,0</td><td><span class="tag lwr">LWR</span> · uma vez</td></tr>
             </tbody>
           </table>
           <div class="ok-note">
@@ -459,14 +469,15 @@
         <div class="chart-box"><canvas id="chartPolys"></canvas></div>
       </div>
       <div class="note" style="margin-top:14px">
-        V=2200 P=1700 → 242 776 B; margem TransList ≈ 936 B. Baixar P/V aumenta margem;
-        <strong>não</strong> devolve KiB ao heap malloc (WorkArea fixa em <code>0x060C0000</code>).
+        V=2200 P=1700 usa 242 776 bytes (<code>0x3B458</code>) dos 245 760 reservados.
+        Baixar o teto aumenta a margem dentro da WorkArea. O heap malloc começa antes,
+        em <code>0x060A8770</code>, e não recebe esses bytes.
       </div>
     </section>
 
     <section class="panel">
       <h2>7. Roadmap de economia (sem perder features)</h2>
-      <p>Extraído do diagnóstico 2026-10-28_172338 e atualizado pós-B1/C3/SEGCAP. Solo, esteira, Auto Lap e 1 NPC preservados.</p>
+      <p>O que já está no ISO e o que o diagnóstico de outubro ainda deixa em aberto. O teto de 1700 polígonos é a pressão do quadro filmado.</p>
       <div class="grid-2">
         <div class="chart-box tall"><canvas id="chartRoadmap"></canvas></div>
         <div>
@@ -481,13 +492,14 @@
               <tr><td>D</td><td>LOD 5/6/8 ou 3/4/5 (opt-in visual)</td><td>80–200 KiB V1</td><td>Médio</td></tr>
               <tr><td>E</td><td>SGL 2000/1500 se F permitir</td><td>margem +27 KiB</td><td>Médio</td></tr>
               <tr><td>A</td><td>TRACE/MEM10/diag NPC off</td><td>5–15 KiB .text</td><td><span class="tag warn">DIFERIDO</span> — telemetrias no dev</td></tr>
+              <tr><td>SDR</td><td>Índice <code>sSdrEntryById</code> na Low</td><td>16 KiB de heap</td><td><span class="tag ok">FEITO</span> · <code>.bss</code> 44 KiB</td></tr>
             </tbody>
           </table>
           <div class="note">
-            Ordem atual: <strong>confirmar B1 MEM10 + reteste B2</strong> → D/E
-            (B1/C3 feitos; B2 cue com <code>TRACK_CART_RESERVE_AFTER_TCOL_KIB=64</code>;
-            C1/C2 skip por SEGCAP <code>sk:0</code>). Fase A só em polish/release.
-            Não desligar MEM10 / LWR TRACE / failure telemetry / ISO NPC neste estágio.
+            B1, C3 e o índice SDR já estão neste ISO. B2 continua com
+            <code>TRACK_CART_RESERVE_AFTER_TCOL_KIB=64</code> e sem reteste novo de
+            <code>MEM10</code>. C1/C2 ficam de fora porque o SEGCAP mediu <code>sk:0</code>.
+            O quadro do vídeo 5, 45–49 ms, estoura o teto de 1700 polígonos.
           </div>
         </div>
       </div>
@@ -498,18 +510,18 @@
       <div class="grid-3">
         <div class="kpi">
           <div class="label">HWR heap</div>
-          <div class="value" style="color:var(--crit)">Crítico</div>
-          <div class="sub">5 KiB · Fase A diferida (manter diag)</div>
+          <div class="value" style="color:var(--ok)">94 KiB</div>
+          <div class="sub">mapa 02/12 · mesh5 era 5 KiB</div>
         </div>
         <div class="kpi">
-          <div class="label">Cart GEO high (B1)</div>
-          <div class="value" style="color:var(--ok)">OFF</div>
-          <div class="sub">código/cue · confirmar MEM10 C:</div>
+          <div class="label">Polígonos</div>
+          <div class="value" style="color:var(--crit)">~2200</div>
+          <div class="sub">largada do vídeo 5 · teto 1700</div>
         </div>
         <div class="kpi">
           <div class="label">TBKLOD2 / lod2</div>
-          <div class="value" style="color:var(--ok)">Resolvido</div>
-          <div class="sub">+89 KiB Cart em log8</div>
+          <div class="value" style="color:var(--ok)">Fora</div>
+          <div class="sub">88,7 KiB no disco · janela em 0</div>
         </div>
         <div class="kpi">
           <div class="label">LWR céu (C3)</div>
@@ -530,10 +542,11 @@
     </section>
 
     <footer>
-      Fontes: map mesh5 · log5/log8 MEM10 (baseline pré-B1) · B1/C3/SEGCAP cues ·
-      cd/data sizes (TRKRDRL/TCOL/CAR1/SKY/ENGSD) · makefile LOD 0/20/0 ·
-      <a href="./DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md">diagnóstico 2026-10-28_172338</a> ·
-      Chart.js CDN. Atualizar após cada ISO / MEM10 relevante.
+      Fontes: <code>BuildDrop/Interlagos_racing.map</code> de 02/12/2026 ·
+      tamanhos de <code>cd/data</code> · makefile LOD 0/20/0 ·
+      vídeo 5 para a lista de quads na largada · log5/log8 só como MEM10 de outubro ·
+      <a href="./DIAGNOSTICO_MEMORIA_PIPELINE_2026-10-28_172338.md">diagnóstico 2026-10-28</a> ·
+      Chart.js CDN.
     </footer>
   </div>
 
@@ -546,34 +559,28 @@
 
     // Ordens de grandeza por módulo (KiB de asset / residente típico). HWR = fatia
     // ilustrativa do .text (não medição nm por TU). LWR esteira = pressão da janela.
-    const moduleLabels = ["Esteira", "Background", "Carro", "Física", "Som"];
+    const moduleLabels = ["Esteira", "Background", "Carro", "Física", "Som", "HUD"];
     new Chart(document.getElementById("chartModulesPools"), {
       type: "bar",
       data: {
         labels: moduleLabels,
         datasets: [
           {
-            label: "Cart (KiB asset)",
-            data: [396 + 335, 0, 47, 917, 0],
+            label: "Cart (KiB de ficheiro)",
+            data: [397.7 + 334.7, 0, 48.2, 917.1, 0, 0],
             backgroundColor: "rgba(205,169,255,0.8)",
             borderRadius: 6
           },
           {
-            label: "LWR (KiB típico)",
-            data: [280, 0, 8, 11, 0],
+            label: "Low (KiB)",
+            data: [296, 0, 0, 11.3, 0, 0],
             backgroundColor: "rgba(140,242,186,0.75)",
             borderRadius: 6
           },
           {
-            label: "VDP1 / VDP2 / Sound (KiB)",
-            data: [240, 128, 40, 0, 172],
+            label: "VDP / Sound (KiB de fonte)",
+            data: [240, 128.1, 40, 0, 172.3, 120.2],
             backgroundColor: "rgba(255,184,107,0.8)",
-            borderRadius: 6
-          },
-          {
-            label: "HWR .text (fatia est.)",
-            data: [180, 12, 45, 90, 20],
-            backgroundColor: "rgba(110,215,255,0.7)",
             borderRadius: 6
           }
         ]
@@ -584,18 +591,19 @@
           legend: commonLegend,
           title: {
             display: true,
-            text: "Recursos por módulo (KiB · ordens de grandeza)",
+            text: "Recursos por módulo (KiB de ficheiro; Low da esteira inclui estimativa)",
             color: "#e8f0ff"
           },
           tooltip: {
             callbacks: {
               afterBody: (items) => {
                 const tips = [
-                  "TRKRDRL+TBKLOD0; GEO/MAT na janela; tex 64²",
-                  "SKY.tga em VDP2; LWR0 após C3",
-                  "CAR1.NYA + texturas/mesh no submit",
-                  "TCOL Cart + sim/.text + PATH LWR",
-                  "ENGSD.WAV na Sound RAM (SCSP)"
+                  "TRKRDRL 398 + TBKLOD0 335. Low: 16 medidos do índice SDR + ~280 estimados da janela",
+                  "SKY.tga 128 KiB em VDP2 NBG0; Low livre depois do upload",
+                  "CAR1.NYA 48 KiB. Os 40 KiB de VDP1 são estimativa de textura, não o ficheiro",
+                  "TCOL 917 KiB no cartucho. PATH 11 KiB na Low",
+                  "ENGSD.WAV 172 KiB na RAM do SCSP",
+                  "SPDHUD + MPHUD, 60 KiB cada, já na VDP2"
                 ];
                 return tips[items[0].dataIndex];
               }
@@ -615,10 +623,10 @@
     new Chart(document.getElementById("chartModulesFaces"), {
       type: "bar",
       data: {
-        labels: ["Teto SGL", "Esteira", "Carro", "NPC×1", "Soma típica", "Soma+NPC"],
+        labels: ["Teto SGL", "Vídeo 5, largada", "Esteira est.", "1 carro est."],
         datasets: [{
           label: "Faces / frame",
-          data: [1700, 1350, 118, 118, 1468, 1586],
+          data: [1700, 2201, 1350, 118],
           backgroundColor: [
             "rgba(158,193,255,0.45)",
             "rgba(140,242,186,0.85)",
@@ -636,12 +644,12 @@
           legend: { display: false },
           title: {
             display: true,
-            text: "Orçamento de faces — módulos 3D",
+            text: "Faces: teto 1700 e a largada do vídeo 5",
             color: "#e8f0ff"
           }
         },
         scales: {
-          y: { beginAtZero: true, max: 1900, title: { display: true, text: "faces" } }
+          y: { beginAtZero: true, max: 2600, title: { display: true, text: "faces" } }
         }
       }
     });
@@ -650,16 +658,15 @@
       type: "doughnut",
       data: {
         labels: [
-          "Esteira (Cart packs)",
+          "Esteira (TRKRDRL+TBKLOD0)",
           "Física (TCOL)",
           "Som (ENGSD)",
           "Background (SKY)",
           "Carro (CAR1)",
-          "Resto Cart livre / outros"
+          "HUD (velocímetro+mapa)"
         ],
         datasets: [{
-          // Sketch vs ~4096 Cart + som separado: fatias relativas dos assets grandes
-          data: [731, 917, 172, 128, 47, Math.max(0, 4096 - 731 - 917 - 47)],
+          data: [732.4, 917.1, 172.3, 128.1, 48.2, 120.2],
           backgroundColor: [
             "rgba(140,242,186,0.8)",
             "rgba(205,169,255,0.8)",
@@ -677,7 +684,7 @@
           legend: commonLegend,
           title: {
             display: true,
-            text: "Peso relativo dos assets dos módulos",
+            text: "Peso dos ficheiros (KiB). Som e HUD não ocupam o cartucho",
             color: "#e8f0ff"
           }
         }
@@ -690,9 +697,9 @@
         labels: ["HWR físico", "HWR heap", "LWR", "Cart", "VDP1 tex", "VDP2"],
         datasets: [{
           label: "Capacidade (KiB)",
-          data: [1024, 5.0, 1024, 4096, 447.5, 512],
+          data: [1024, 94.1, 1024, 4096, 447.5, 512],
           backgroundColor: [
-            "rgba(110,215,255,0.75)", "rgba(255,143,143,0.85)",
+            "rgba(110,215,255,0.75)", "rgba(126,240,177,0.85)",
             "rgba(140,242,186,0.75)", "rgba(205,169,255,0.75)",
             "rgba(255,184,107,0.75)", "rgba(246,166,255,0.75)"
           ],
@@ -703,7 +710,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          title: { display: true, text: "Capacidade por pool (KiB)", color: "#e8f0ff" }
+          title: { display: true, text: "Capacidade por pool (KiB). Heap = vão deste mapa", color: "#e8f0ff" }
         },
         scales: {
           y: {
@@ -738,7 +745,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: commonLegend,
-          title: { display: true, text: "MEM10 livre: log5 vs log8 (baseline pré-B1)", color: "#e8f0ff" }
+          title: { display: true, text: "MEM10 livre em outubro: log5 vs log8 (pré-B1)", color: "#e8f0ff" }
         },
         scales: {
           y: {
@@ -754,12 +761,12 @@
       type: "doughnut",
       data: {
         labels: [
-          "SGL/boot (16)", ".text (586)", ".data/.bss (~145)",
-          "Heap (5)", "WorkArea (240)", "Cauda (~16)"
+          "Programa até .data (608)", ".data (6)", "Alinhamento (17)",
+          ".bss (44)", "Heap (94)", "WorkArea (240)", "Cauda (16)"
         ],
         datasets: [{
-          data: [16, 586.4, 145, 5.0, 240, 16],
-          backgroundColor: ["#3d5a80", "#6ed7ff", "#9ec1ff", "#ff8f8f", "#ffb86b", "#5c6b82"],
+          data: [607.7, 5.6, 16.5, 44.1, 94.1, 240, 16],
+          backgroundColor: ["#3d5a80", "#6ed7ff", "#9ec1ff", "#cda9ff", "#7ef0b1", "#ffb86b", "#5c6b82"],
           borderWidth: 0
         }]
       },
@@ -767,7 +774,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: commonLegend,
-          title: { display: true, text: "Partição HWR 1024 KiB (mesh5)", color: "#e8f0ff" }
+          title: { display: true, text: "Partição HWR 1024 KiB (mapa 02/12)", color: "#e8f0ff" }
         }
       }
     });
@@ -775,15 +782,16 @@
     new Chart(document.getElementById("chartHeapCompare"), {
       type: "bar",
       data: {
-        labels: ["BuildDrop rails0", "npc_rails", "npc_mesh5"],
+        labels: ["rails0", "npc_rails", "npc_mesh5", "ISO 02/12"],
         datasets: [{
           label: "HWR heap livre (KiB, map)",
           data: [
             (0x060c0000 - 0x060b7be0) / 1024,
             (0x060c0000 - 0x060be9d0) / 1024,
-            (0x060c0000 - 0x060bec00) / 1024
+            (0x060c0000 - 0x060bec00) / 1024,
+            (0x060c0000 - 0x060a8770) / 1024
           ],
-          backgroundColor: ["#7ef0b1", "#ffd36d", "#ff8f8f"],
+          backgroundColor: ["#9ec1ff", "#ffd36d", "#ff8f8f", "#7ef0b1"],
           borderRadius: 8
         }]
       },
@@ -791,7 +799,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          title: { display: true, text: "Impacto NPC no heap HWR", color: "#e8f0ff" }
+          title: { display: true, text: "Heap HWR por mapa (KiB)", color: "#e8f0ff" }
         },
         scales: { y: { beginAtZero: true, title: { display: true, text: "KiB" } } }
       }
@@ -805,18 +813,17 @@
           "TRKRDRL low",
           "TCOL",
           "TBKLOD0 64²",
-          "TBKLOD2 OFF",
-          "Outros / livre (incl. ~B1)"
+          "CAR1",
+          "Livre / não residente"
         ],
         datasets: [{
-          // Pós-B1: high não residente; fatia 0 + livre inclui ~1202 recuperados
-          data: [0, 396, 917, 335, 0, 4096 - 396 - 917 - 335],
+          data: [0, 397.7, 917.1, 334.7, 48.2, 4096 - 397.7 - 917.1 - 334.7 - 48.2],
           backgroundColor: [
             "rgba(80,90,100,0.35)",
             "rgba(140,242,186,0.75)",
             "rgba(110,215,255,0.7)",
             "rgba(255,184,107,0.75)",
-            "rgba(80,90,100,0.4)",
+            "rgba(246,166,255,0.8)",
             "rgba(126,240,177,0.45)"
           ],
           borderWidth: 0
@@ -826,7 +833,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: commonLegend,
-          title: { display: true, text: "Cart ~4096 KiB — pós-B1 (high OFF)", color: "#e8f0ff" }
+          title: { display: true, text: "Cart 4096 KiB — residente com high e LOD2 fora", color: "#e8f0ff" }
         }
       }
     });
@@ -856,10 +863,10 @@
     new Chart(document.getElementById("chartPolys"), {
       type: "bar",
       data: {
-        labels: ["Teto", "Pista típica", "Carro", "NPC×1", "~2 carros", "~3 carros"],
+        labels: ["Teto", "Vídeo 5, largada", "Esteira est.", "1 carro est."],
         datasets: [{
           label: "Faces",
-          data: [1700, 1350, 118, 118, 1586, 1704],
+          data: [1700, 2201, 1350, 118],
           backgroundColor: [
             "rgba(158,193,255,0.5)", "rgba(110,215,255,0.75)",
             "rgba(140,242,186,0.75)", "rgba(255,184,107,0.75)",
@@ -872,9 +879,9 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          title: { display: true, text: "Orçamento polígonos / frame", color: "#e8f0ff" }
+          title: { display: true, text: "Polígonos: teto 1700 e a largada do vídeo 5", color: "#e8f0ff" }
         },
-        scales: { y: { beginAtZero: true, max: 1900, title: { display: true, text: "faces" } } }
+        scales: { y: { beginAtZero: true, max: 2600, title: { display: true, text: "faces" } } }
       }
     });
 
@@ -888,11 +895,12 @@
           "B2 reserva TCOL (próximo)",
           "D LOD perfil",
           "E SGL margem",
-          "A traces (diferido)"
+          "A traces (diferido)",
+          "SDR índice na Low (feito)"
         ],
         datasets: [{
           label: "Economia estimada (KiB, log scale)",
-          data: [1000, 28, 1, 80, 140, 27, 10],
+          data: [1000, 28, 1, 80, 140, 27, 10, 16],
           backgroundColor: [
             "rgba(126,240,177,0.85)",
             "rgba(126,240,177,0.75)",
@@ -900,7 +908,8 @@
             "rgba(255,143,143,0.85)",
             "rgba(255,184,107,0.75)",
             "rgba(158,193,255,0.75)",
-            "rgba(120,120,120,0.45)"
+            "rgba(120,120,120,0.45)",
+            "rgba(126,240,177,0.9)"
           ],
           borderRadius: 8
         }]
@@ -910,7 +919,7 @@
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          title: { display: true, text: "Potencial por fase (B2 próximo · A diferida)", color: "#e8f0ff" },
+          title: { display: true, text: "KiB por fase. Verde = já neste ISO", color: "#e8f0ff" },
           tooltip: {
             callbacks: {
               afterLabel: (ctx) => {
@@ -921,7 +930,8 @@
                   "Próximo — kCartReserveAfterTcol 128→32–64",
                   "Opt-in visual 5/6/8",
                   "Margem TransList, não heap",
-                  "Só polish/release — manter MEM10 agora"
+                  "Só polish/release — manter a telemetria de desenvolvimento",
+                  "FEITO — 4097 ids, 16 KiB, heap 94 KiB"
                 ];
                 return tips[ctx.dataIndex];
               }

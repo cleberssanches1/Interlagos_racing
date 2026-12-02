@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Diagnóstico de Desempenho — Interlagos Racing (vídeo 106 s)</title>
+<title>Diagnóstico de Desempenho — Interlagos Racing</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
@@ -75,31 +75,108 @@
 
   <header>
     <h1>Diagnóstico de Desempenho — Interlagos Racing</h1>
-    <div class="subtitle">Análise de telemetria de vídeo da sessão de corrida &nbsp;·&nbsp; painel <code>SRL::Debug::Print(0, …)</code> (game_loop_system.hpp, linhas 10–18)</div>
+    <div class="subtitle">Corrida rápida em 02/12/2026. O HUD ligado é <code>SL s n</code> na linha 15 e <code>FPS</code> na linha 16. A sessão de 106 s fica no fim, como histórico.</div>
   </header>
 
   <div class="meta">
-    <span class="chip">Vídeo: <b>106 s</b> · 30 fps de gravação</span>
-    <span class="chip">Cortes: <b>a cada 4 s</b> + zoom 2× em todas as linhas do painel</span>
-    <span class="chip">Classificação: <b>diagnosis</b> (sem edição de código)</span>
-    <span class="chip">facesPk: <b>602</b> (constante)</span>
-    <span class="chip">Memória: <b>H78 / L838 / C2390 KiB</b> · V1 free 262–315 K (estável)</span>
-    <span class="chip">d60: <b>100%</b> do vídeo todo</span>
-    <span class="chip">Slave: <b>W:0 · K:0 · D:60 C:60 · A:1</b></span>
+    <span class="chip">Modo: <b>corrida rápida</b> · jogador em CarPhysics</span>
+    <span class="chip">NPCs: <b>19</b> no PATH · passo no fim do job da Slave</span>
+    <span class="chip">LOD: <b>0/20/0</b> · teto SGL 2200 / 1700</span>
+    <span class="chip">Heap: <b>94 KiB</b> · <code>0x060A8770</code></span>
+    <span class="chip">Vídeo 5: <b>29 s</b> · d60 100%</span>
+    <span class="chip">Um <b>slSlaveFunc</b> · kick antes do desenho</span>
   </div>
 
   <div class="kpis">
-    <div class="kpi bad"><div class="v">19–20 fps</div><div class="l">Teto real (AC 35–48 ms + SY 17 ms ≈ 52 ms/quadro)</div></div>
-    <div class="kpi warn"><div class="v">13 → 41 ms</div><div class="l">Track Render (TR) durante churn de texturas (~3×)</div></div>
-    <div class="kpi warn"><div class="v">17 → 0</div><div class="l">Slots do pool reutilizável 64-bit (BEL q) esgotado</div></div>
-    <div class="kpi accent"><div class="v">20 → 36 ms</div><div class="l">Pico do Slave (SL-S) no mesmo gatilho — efeito colateral</div></div>
-    <div class="kpi ok"><div class="v">1 evento</div><div class="l">STALL TR vb9 pf1 ≈ 150 ms (pontual: leitura de CD/prefetch)</div></div>
-    <div class="kpi bad"><div class="v">100%</div><div class="l">d60 — nenhum quadro entra no orçamento de 60 Hz</div></div>
+    <div class="kpi bad"><div class="v">45–49 ms</div><div class="l">Quadro com a pista na tela · 20–22 fps</div></div>
+    <div class="kpi ok"><div class="v">33,3 ms</div><div class="l">Largada · NPCs parados · n 0 · 30,0 fps</div></div>
+    <div class="kpi accent"><div class="v">n = 3 ms</div><div class="l">Passo dos 19 NPCs, dentro do job da Slave</div></div>
+    <div class="kpi warn"><div class="v">s 25 → 33</div><div class="l">Pico do job inteiro. Cabe no quadro (33–49 ms)</div></div>
+    <div class="kpi bad"><div class="v">~2200</div><div class="l">Quads na largada do vídeo 5 · teto 1700</div></div>
+    <div class="kpi ok"><div class="v">94 KiB</div><div class="l">Heap da High neste mapa. O de 5 KiB era o mesh5</div></div>
   </div>
 
   <div class="grid" id="charts">
     <div class="card full">
-      <h2>1 · Tempo de quadro por janela (F pico e média, ms) e FPS</h2>
+      <h2>1 · Quadro e FPS no vídeo 5</h2>
+      <div class="desc">Cinco janelas do HUD, na ordem em que a pista enche. Cada ponto é a média de 60 quadros lida na tela, não um corte de 4 s. Linhas: 16,7 ms (60 Hz) e 33,3 ms (30 Hz).</div>
+      <div class="canvas-box"><canvas id="c_now_frame"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Slave: job inteiro e passo dos NPCs</h2>
+      <div class="desc"><code>s</code> inclui a física e os NPCs. <code>n</code> é só o passo dos NPCs. Os dois ficam abaixo do tempo do quadro.</div>
+      <div class="canvas-box"><canvas id="c_now_slave"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>3 · Quadros fora de 30 Hz e de 60 Hz</h2>
+      <div class="desc"><code>d30</code> sobe de 0% na largada para 91% com a pista cheia. <code>d60</code> fica em 100% nas cinco janelas.</div>
+      <div class="canvas-box"><canvas id="c_now_drop"></canvas></div>
+    </div>
+  </div>
+
+  <section class="block">
+    <h2>O que o quadro faz hoje</h2>
+    <div class="chain" style="display:flex;gap:10px;align-items:stretch">
+      <div class="node"><div class="t">1 · Master dispara</div><div class="d">Consome a pose do quadro anterior e chama um <code>slSlaveFunc</code> antes do desenho.</div></div>
+      <div class="arrow">➜</div>
+      <div class="node"><div class="t">2 · Slave</div><div class="d"><code>CarPhysics::Step</code> no TCOL do cartucho. No fim, os 19 NPCs leem PATH e a tabela de km/h na Low.</div></div>
+      <div class="arrow">➜</div>
+      <div class="node" style="border-color:var(--amber)"><div class="t">3 · Master desenha</div><div class="d">Esteira na Low, carros com a pose publicada, VDP2 e <code>slSynch</code> na High. Não espera o job.</div></div>
+      <div class="arrow">➜</div>
+      <div class="node" style="border-color:var(--red)"><div class="t">4 · Quadro de 45–49 ms</div><div class="d">O acréscimo de 16 ms, de 33,3 para 49,4, é maior que os 8 ms a mais em <code>s</code>. O resto é submit e sync.</div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Onde está o tempo</h2>
+    <ol class="bottleneck">
+      <li>
+        <b>A lista de quads da pista e dos carros <span class="tag fixed">teto</span></b>
+        <p>Na largada do vídeo 5 a lista já passava de 2200 quads, acima do teto de 1700 polígonos. Os 30,0 fps dessa janela são dois vblanks, com os NPCs ainda parados (<code>n</code> 0). Com a pista cheia o quadro fica em 45–49 ms, cerca de 20–22 fps, e <code>d60</code> permanece em 100%.</p>
+      </li>
+      <li class="mid">
+        <b>O passo dos NPCs cabe dentro do quadro <span class="tag effect">sobreposto</span></b>
+        <p><code>n</code> fica em 3 ms depois que os carros andam. <code>s</code> sobe de 25 para 33 ms e continua menor que o quadro (folga de cerca de 8 a 17 ms). Esses 3 ms não puxam um quadro de 45–49 ms de volta para dois vblanks. O clipe dos trilhos, com a Slave parada, já estava em 44–50 ms.</p>
+      </li>
+      <li class="low">
+        <b>A mudança de RAM ainda não foi refilmada <span class="tag once">mapa</span></b>
+        <p>O índice SDR de 16 KiB está na Low e o heap deste mapa é 94 KiB. O espelho de km/h tem 174 bytes na Low; a imagem da tabela continua no <code>.data</code>. Telemetria, mapa e velocímetro continuam na VDP2. O efeito esperado no quadro é uma fração de milissegundo, na mesma faixa de 45–49 ms.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="block">
+    <h2>O que o sistema de hoje já separa</h2>
+    <div class="cols2">
+      <div class="listbox">
+        <h3>Medido ou mapeado</h3>
+        <ul>
+          <li><span class="x">✓</span> Um job só: física e, no fim, os NPCs. VDP1, VDP2 e SCSP na Master.</li>
+          <li><span class="x">✓</span> O desenho usa a pose do quadro anterior. <code>s</code> cabe no quadro do vídeo 5.</li>
+          <li><span class="x">✓</span> PATH, índice SDR e espelho de km/h na Low. TCOL no cartucho.</li>
+          <li><span class="x">✓</span> Heap 94 KiB, <code>.text</code> 531 KiB, <code>.bss</code> 44 KiB, WorkArea 237 de 240 KiB.</li>
+          <li><span class="x">✓</span> HUD de performance: só <code>SL</code> e <code>FPS</code>. As linhas M, P, V e L estão desligadas.</li>
+        </ul>
+      </div>
+      <div class="listbox">
+        <h3>Ainda em aberto</h3>
+        <ul>
+          <li><span class="n">1</span> Trazer a lista para baixo do teto de 1700. O teto da SGL permanece 2200 vértices e 1700 polígonos.</li>
+          <li><span class="n">2</span> Refilmar depois da ida do índice SDR e do espelho de km/h para a Low, se a fração de milissegundo precisar de número.</li>
+          <li><span class="n">3</span> O <code>MEM10</code> livre de outubro não descreve este ISO. Não há captura nova de H/L/C/V1 em corrida.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Sessão antiga de 106 s</h2>
+    <p style="color:var(--muted);font-size:13.5px;margin:-6px 0 16px">Esta gravação é anterior à corrida rápida. O HUD ainda tinha AC, SY, TR e BEL, e <code>facesPk</code> ficou em 602. Os números abaixo não descrevem o quadro de hoje.</p>
+    <div class="grid" id="charts-old">
+    <div class="card full">
+      <h2>Histórico · tempo de quadro por janela</h2>
       <div class="desc">Janelas de corte a cada 4 s. Linhas horizontais: orçamento de 16,7 ms (60 Hz) e 33,3 ms (30 Hz). O pico de 78 ms em t=76 s está ligado ao churn de texturas (ver gráfico 3 e 5).</div>
       <div class="canvas-box"><canvas id="c_frame"></canvas></div>
     </div>
@@ -112,7 +189,7 @@
 
     <div class="card">
       <h2>3 · Envelope do Track Render (TR = ST + DR + gap não medido)</h2>
-      <div class="desc">A parte <b>rosa</b> é o trecho hoje invisível (TR − ST − DR): admissões/working-set/reciclagem de texturas entre stream e draw. ST e DR quase não mudam; o gap saltou de ~0/6 para 12–19 ms.</div>
+      <div class="desc">A parte rosa é o trecho daquela sessão sem contador próprio (TR − ST − DR). ST e DR quase não mudam; o gap saltou para 12–19 ms.</div>
       <div class="canvas-box"><canvas id="c_track"></canvas></div>
     </div>
 
@@ -136,7 +213,7 @@
   </div>
 
   <section class="block">
-    <h2>Onde estão os gargalos (ordem de impacto)</h2>
+    <h2>Gargalos lidos na sessão de 106 s</h2>
     <ol class="bottleneck">
       <li>
         <b>Custo basal do Master já estouraria 60 fps e impede ~45+ fps <span class="tag fixed">fixo</span></b>
@@ -144,7 +221,7 @@
       </li>
       <li class="mid">
         <b>A fase que cresce com a oscilação de FPS é o track render (TR) <span class="tag var">variável</span></b>
-        <p>TR vai de 13 para 36–41 ms em covariância com AC (34→68) e com a queda de FPS (29→20). O gatilho aparece em BEL: fresh64 3–4, reuse64 6–11 e o pool <code>q</code> esgotado até 0. ST e DR quase não mudam — o tempo extra (~+18 ms) nasce no trecho do envelope TR hoje não medido (admissões/working-set/reciclagem entre stream e draw).</p>
+        <p>TR vai de 13 para 36–41 ms em covariância com AC (34→68) e com a queda de FPS (29→20). O gatilho aparece em BEL: fresh64 3–4, reuse64 6–11 e o pool <code>q</code> esgotado até 0. ST e DR quase não mudam — o tempo extra (~+18 ms) nasce no trecho do envelope TR daquela sessão, sem contador próprio (admissões/working-set/reciclagem entre stream e draw).</p>
       </li>
       <li class="low">
         <b>O Slave dobra de tempo no mesmo gatilho — mas não é causa <span class="tag effect">efeito colateral</span></b>
@@ -158,7 +235,7 @@
   </section>
 
   <section class="block">
-    <h2>Cadeia de causa (inferida)</h2>
+    <h2>Cadeia inferida na sessão de 106 s</h2>
     <div class="chain" style="display:flex;gap:10px;align-items:stretch">
       <div class="node"><div class="t">1 · Working-set oscila</div><div class="d">carro parado / perto da largada — gravação essencialmente idle, custo observado é o floor idle</div></div>
       <div class="arrow">➜</div>
@@ -171,7 +248,7 @@
   </section>
 
   <section class="block">
-    <h2>Eliminados × Pendências</h2>
+    <h2>Leitura daquela sessão</h2>
     <div class="cols2">
       <div class="listbox">
         <h3>❌ O que ficou eliminado (observado)</h3>
@@ -185,7 +262,7 @@
         </ul>
       </div>
       <div class="listbox">
-        <h3>⏳ Próximos passos (janela estreita, sem mudança de ownership)</h3>
+        <h3>⏳ O que aquela leitura pedia em seguida</h3>
         <ul>
           <li><span class="n">1</span> Expor o <b>“gap” do TR</b> (<code>TR − ST − DR</code>) na linha 12 do painel — o trecho que cresce e está invisível (contador passivo, provável <code>frameTicksThisFrame</code>)</li>
           <li><span class="n">2</span> Registrar em janela a mesma frame se TR alta coincide com SL alto — pacote passivo de “correlação de churn” (famílias de textura entrando/saindo quando q cai a 0)</li>
@@ -200,11 +277,12 @@
       </div>
     </div>
   </section>
+  </section>
 
   <footer>
-    Fonte: <code>diagnóstico_perfornace_jogo_corrida.txt</code> · Janelas de corte: 0, 16, 36, 56 s, faixa 60–72 s (média 27,5), 76, 96 e 104 s ·
-    Picos independentes podem vir de quadros diferentes da janela — valores não devem ser somados entre colunas; covariância foi usada janela a janela. ·
-    Gráficos: Chart.js (CDN) — requer conexão para renderizar.
+    Fonte de hoje: vídeo 5 (02/12/2026), cinco janelas do HUD <code>SL</code>/<code>FPS</code>, e o mapa <code>BuildDrop/Interlagos_racing.map</code>.
+    A sessão de 106 s vem de <code>diagnóstico_perfornace_jogo_corrida.txt</code>, janelas 0, 16, 36, 56, 60–72, 76, 96 e 104 s.
+    Gráficos: Chart.js (CDN).
   </footer>
 </div>
 
@@ -244,6 +322,37 @@
 
   const lineStyle = {tension:.3,pointRadius:4,pointHoverRadius:6,spanGaps:false,borderWidth:2.5};
   const dash = (color,d,bw)=>({borderColor:color,borderDash:d,borderWidth:bw||1.5,pointRadius:0,fill:false});
+
+  const now = ["Largada","Saída","Pista A","Pista B","Pista C"];
+  const now60 = {label:"60 Hz = 16,7 ms",...dash(C.red,[6,5],1.5),data:now.map(()=>16.7)};
+  const now30 = {label:"30 Hz = 33,3 ms",...dash(C.amber,[6,5],1.5),data:now.map(()=>33.3)};
+  new Chart(document.getElementById("c_now_frame"), base({
+    data:{labels:now,datasets:[
+      {type:"bar",label:"ms do quadro",data:[33.3,36.7,45.6,47.8,49.4],backgroundColor:"rgba(248,113,113,.55)",borderColor:C.red,borderWidth:1,borderRadius:4,yAxisID:"y"},
+      {type:"line",label:"FPS",data:[30.0,27.3,22.0,20.9,20.2],borderColor:C.cyan,...lineStyle,yAxisID:"y1"},
+      now60, now30
+    ]},
+    scales:{
+      x:{grid:{color:C.grid}},
+      y:msAxis("ms"),
+      y1:{beginAtZero:true,position:"right",max:40,grid:{drawOnChartArea:false},title:{display:true,text:"FPS"}}
+    }
+  }));
+  new Chart(document.getElementById("c_now_slave"), base({
+    data:{labels:now,datasets:[
+      {type:"bar",label:"Quadro (ms)",data:[33.3,36.7,45.6,47.8,49.4],backgroundColor:"rgba(248,113,113,.35)",borderColor:C.red,borderWidth:1,borderRadius:4},
+      {type:"line",label:"s — job da Slave",data:[25,28,29,30,33],borderColor:C.violet,...lineStyle},
+      {type:"line",label:"n — só os NPCs",data:[0,3,3,3,3],borderColor:C.green,...lineStyle}
+    ]},
+    scales:{x:{grid:{color:C.grid}},y:msAxis("ms")}
+  }));
+  new Chart(document.getElementById("c_now_drop"), base({
+    data:{labels:now,datasets:[
+      {type:"line",label:"d30 %",data:[0,20,73,86,91],borderColor:C.amber,...lineStyle,fill:false},
+      {type:"line",label:"d60 %",data:[100,100,100,100,100],borderColor:C.red,...lineStyle,fill:false}
+    ]},
+    scales:{x:{grid:{color:C.grid}},y:{beginAtZero:true,max:100,grid:{color:C.grid},title:{display:true,text:"% da janela"}}}
+  }));
   const budget60 = {label:"60 Hz = 16,7 ms",...dash(C.red,[6,5],1.5),data:T.map(()=>16.7)};
   const budget30 = {label:"30 Hz = 33,3 ms",...dash(C.amber,[6,5],1.5),data:T.map(()=>33.3)};
 
@@ -324,7 +433,7 @@
       ctx.restore();
     }
   };
-  new Chart(document.getElementById("c_scatter"), Object.assign(base({
+  new Chart(document.getElementById("c_scatter"), base({
     data:{datasets:[{
       label:"janela (AC → TR)",data:pts,
       backgroundColor:(ctx)=>ctx.raw && ctx.raw.t==="76s"?"rgba(248,113,113,.9)":"rgba(76,201,240,.7)",
@@ -333,8 +442,9 @@
     scales:{
       x:{min:30,max:75,grid:{color:C.grid},title:{display:true,text:"AC — tempo útil do Master (ms)"}},
       y:{min:8,max:48,grid:{color:C.grid},title:{display:true,text:"TR — track render (ms)"}}
-    }
-  }),{plugins:{legend:{labels:{usePointStyle:true,boxWidth:8,boxHeight:8,padding:14}}})),[labelPlugin]);
+    },
+    plugins:[labelPlugin]
+  }));
 })();
 </script>
 </body>

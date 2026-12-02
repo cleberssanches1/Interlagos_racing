@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Fluxo de dados e sequência do frame atual entre Master SH-2, Slave SH-2, memória, pista e vídeo do Interlagos Racing.">
+  <meta name="description" content="Fluxo de dados e sequência do quadro da corrida rápida: Master SH-2, Slave SH-2, High, Low, cartucho, VDP1, VDP2 e SCSP.">
   <title>Interlagos Racing · Fluxo de dados e sequência SH-2</title>
   <style>
     :root {
@@ -177,10 +177,33 @@
     .sources li { border-top: 1px solid var(--line); padding: 11px 0; }
     .sources a { font-family: var(--mono); font-size: .89rem; }
     .sources span { display: block; margin-top: 3px; color: var(--muted); font-size: .88rem; }
+    .facts {
+      width: 100%;
+      margin: 20px 0 0;
+      border-collapse: collapse;
+      background: var(--surface);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .facts th, .facts td {
+      text-align: left;
+      padding: 11px 16px;
+      border-top: 1px solid var(--line);
+      vertical-align: top;
+    }
+    .facts th { color: var(--muted); font-size: .82rem; font-weight: 650; }
+    .facts caption {
+      caption-side: bottom;
+      padding: 12px 16px 14px;
+      color: var(--muted);
+      text-align: left;
+      font-size: .88rem;
+    }
     footer { padding: 22px 0 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
     @media (max-width: 850px) {
       .intro-layout, .notes { grid-template-columns: 1fr; }
       .text-flow { grid-template-columns: 1fr; gap: 10px; }
+      .facts { display: block; overflow-x: auto; }
       .sources { grid-template-columns: 1fr; }
     }
     @media (max-width: 600px) {
@@ -210,6 +233,7 @@
     <div class="shell">
       <div class="brand">INTERLAGOS <span>RACING</span> / arquitetura</div>
       <nav aria-label="Seções da página">
+        <a href="#componentes">Componentes</a>
         <a href="#fluxo">Fluxo de dados</a>
         <a href="#sequencia">Sequência do quadro</a>
         <a href="#excecoes">Exceções</a>
@@ -223,17 +247,109 @@
       <div class="intro-layout">
         <div>
           <h1>Um quadro, dois SH&#8209;2.</h1>
-          <p>O Master organiza o quadro e envia a simulação do carro principal ao Slave. Enquanto a física consulta a malha TCOL, o Master continua preparando NPCs, câmera, pista, carro e HUD. Os diagramas abaixo mostram por onde os dados passam e quando cada resultado pode ser usado.</p>
+          <p>Na corrida rápida o Master dispara um único job na Slave antes de desenhar. O job faz a física do jogador e, no fim, o passo dos NPCs no trilho. O Master segue com câmera, esteira, carros, VDP e som, e desenha a pose publicada no quadro anterior.</p>
         </div>
         <dl class="config">
-          <dt>Perfil consultado</dt><dd><a href="makefile">PHYSICS_POC_MODE=1</a> · LOD 0/20/0</dd>
-          <dt>Slave</dt><dd class="slave">física assíncrona · sem lockstep</dd>
-          <dt>Pista</dt><dd class="master">producer e depth-sort no Master</dd>
-          <dt>Car prepare no Slave</dt><dd class="memory">desligado</dd>
+          <dt>Perfil</dt><dd><a href="makefile">PHYSICS_POC_MODE=1</a> · LOD 0/20/0</dd>
+          <dt>NPCs</dt><dd class="slave">AUTO_LAP_RAIL_NPC_COUNT = 19</dd>
+          <dt>Slave</dt><dd class="slave">física, depois os NPCs · sem lockstep</dd>
+          <dt>Pista e VDP</dt><dd class="master">Master · um slSlaveFunc</dd>
         </dl>
       </div>
-      <div class="notice"><strong>Escopo:</strong> esta página documenta o fluxo configurado no código em 03/11/2026. As setas representam dependências e ordem lógica; não são medidas de tempo ou uso percentual dos processadores.</div>
+      <div class="notice"><strong>Medido e mapeado.</strong> O vídeo 5, de 02/12/2026, mostra a Slave já no passo dos NPCs: <code>n</code> em 3 ms, quadro cheio em 45–49 ms, <code>d60</code> em 100%. O mapa deste ISO, <code>BuildDrop/Interlagos_racing.map</code>, coloca o heap em <code>0x060A8770</code> (94 KiB) e o <code>.bss</code> em 44 KiB. A ida do índice SDR e do espelho de km/h para a Low ainda não foi refilmada. O efeito esperado cabe numa fração de milissegundo, na mesma faixa de quadro.</div>
     </div>
+
+    <section id="componentes" aria-labelledby="components-title">
+      <div class="section-head">
+        <h2 id="components-title">Quem segura cada peça</h2>
+        <p>Um quadro da corrida rápida. Cor e nome identificam o dono.</p>
+      </div>
+      <figure>
+        <div class="diagram-scroll" tabindex="0" aria-label="Caixas dos componentes do Saturn no quadro da corrida rápida">
+          <svg viewBox="0 0 1360 392" role="img" aria-labelledby="box-svg-title box-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="box-svg-title">Componentes do Saturn no quadro da corrida rápida</title>
+            <desc id="box-svg-desc">O Master dispara a Slave antes do desenho e fica com câmera, esteira, slSynch, VDP e som. A Slave faz a física no TCOL do cartucho e, no fim do mesmo job, os NPCs no PATH da Low. High guarda código e WorkArea. Low guarda esteira, PATH, índice SDR e a tabela de km/h. VDP1, VDP2 e SCSP só recebem escrita da Master.</desc>
+            <rect class="lane" x="20" y="16" width="820" height="150" rx="13"/>
+            <rect class="lane-alt" x="856" y="16" width="484" height="150" rx="13"/>
+            <text class="lane-name" x="40" y="44" fill="#70d3ef">MASTER SH-2</text>
+            <text class="node-title" x="40" y="78">Dona do tempo do quadro</text>
+            <text class="node-sub" x="40" y="104">Câmera, esteira, DrawMesh, slSynch</text>
+            <text class="node-sub" x="40" y="126">HUD, mapa, velocímetro e som no fim</text>
+            <text class="node-sub" x="40" y="148">Dispara a Slave antes do desenho e segue</text>
+            <text class="lane-name" x="876" y="44" fill="#8be4ae">SLAVE SH-2</text>
+            <text class="node-title" x="876" y="78">Um slSlaveFunc</text>
+            <text class="node-sub" x="876" y="104">1. CarPhysics::Step, TCOL no cartucho</text>
+            <text class="node-sub" x="876" y="126">2. NPCs no PATH, cerca de 3 ms no vídeo 5</text>
+            <text class="node-sub" x="876" y="148">Publica pose e mailbox e solta o job</text>
+
+            <rect class="node node-master" x="20" y="186" width="210" height="186" rx="10"/>
+            <text class="node-title" x="36" y="218">High</text>
+            <text class="node-sub" x="36" y="246">1 MiB, 32 bits</text>
+            <text class="node-sub" x="36" y="270">.text 531 KiB</text>
+            <text class="node-sub" x="36" y="294">.bss 44 KiB</text>
+            <text class="node-sub" x="36" y="318">heap 94 KiB</text>
+            <text class="node-sub" x="36" y="346">slSynch lê esta mesa</text>
+
+            <rect class="node node-slave" x="246" y="186" width="230" height="186" rx="10"/>
+            <text class="node-title" x="262" y="218">Low</text>
+            <text class="node-sub" x="262" y="246">1 MiB, 16 bits</text>
+            <text class="node-sub" x="262" y="270">esteira e PATH.NYA</text>
+            <text class="node-sub" x="262" y="294">índice SDR, 16 KiB</text>
+            <text class="node-sub" x="262" y="318">espelho de km/h</text>
+            <text class="node-sub" x="262" y="346">NPCs leem daqui</text>
+
+            <rect class="node node-memory" x="492" y="186" width="220" height="186" rx="10"/>
+            <text class="node-title" x="508" y="218">Cartucho</text>
+            <text class="node-sub" x="508" y="246">4 MiB, barramento A</text>
+            <text class="node-sub" x="508" y="270">TCOL e malha baixa</text>
+            <text class="node-sub" x="508" y="294">textura 64</text>
+            <text class="node-sub" x="508" y="318">a física lê daqui</text>
+            <text class="node-sub" x="508" y="346">longe da Low do draw</text>
+
+            <rect class="node node-video" x="728" y="186" width="200" height="186" rx="10"/>
+            <text class="node-title" x="744" y="218">VDP1</text>
+            <text class="node-sub" x="744" y="246">quads e texturas</text>
+            <text class="node-sub" x="744" y="270">comandos de 32 bytes</text>
+            <text class="node-sub" x="744" y="294">teto 2200 / 1700</text>
+            <text class="node-sub" x="744" y="318">só a Master</text>
+            <text class="node-sub" x="744" y="346">dentro do slSynch</text>
+
+            <rect class="node node-video" x="944" y="186" width="200" height="186" rx="10"/>
+            <text class="node-title" x="960" y="218">VDP2</text>
+            <text class="node-sub" x="960" y="246">NBG0 céu</text>
+            <text class="node-sub" x="960" y="270">NBG1 mapa</text>
+            <text class="node-sub" x="960" y="294">NBG2 velocímetro</text>
+            <text class="node-sub" x="960" y="318">NBG3 telemetria</text>
+            <text class="node-sub" x="960" y="346">arte já na VRAM</text>
+
+            <rect class="node node-master" x="1160" y="186" width="180" height="186" rx="10"/>
+            <text class="node-title" x="1176" y="218">SCSP</text>
+            <text class="node-sub" x="1176" y="246">RAM de som</text>
+            <text class="node-sub" x="1176" y="270">ENGSD residente</text>
+            <text class="node-sub" x="1176" y="294">pitch na Master</text>
+            <text class="node-sub" x="1176" y="318">poucos writes</text>
+            <text class="node-sub" x="1176" y="346">fora da Work RAM</text>
+          </svg>
+        </div>
+        <figcaption>Mapa <code>BuildDrop/Interlagos_racing.map</code>: <code>.text</code> 0x84BA0 em 0x06004040, <code>.bss</code> 0xB040, heap 0x060A8770–0x060C0000, WorkArea usada 0x3B458 de 0x3C000. O programa até <code>__slprog_end</code> 0x06097E90 ocupa cerca de 592 KiB a partir de 0x06004000.</figcaption>
+      </figure>
+      <table class="facts">
+        <caption>O mesmo quadro em texto. Os 3 ms e os 45–49 ms vêm do vídeo 5. Os KiB vêm do mapa ligado depois da mudança de RAM.</caption>
+        <thead>
+          <tr><th>Componente</th><th>Quem usa no quadro</th><th>O que processa</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Master SH-2</td><td>O quadro inteiro</td><td>Câmera, esteira, <code>slSynch</code>, HUD, mapa, velocímetro, som</td></tr>
+          <tr><td>Slave SH-2</td><td>Sobreposta ao desenho e ao sync</td><td>Física do jogador e, no fim do job, os NPCs do makefile</td></tr>
+          <tr><td>High Work RAM</td><td>Master no sync</td><td>Código, seno, WorkArea, estado vivo. Heap 94 KiB</td></tr>
+          <tr><td>Low Work RAM</td><td>Master no desenho, Slave nos NPCs</td><td>Esteira, PATH, índice SDR, espelho da tabela de km/h</td></tr>
+          <tr><td>Cartucho</td><td>Slave na física</td><td>TCOL, malha baixa, textura 64</td></tr>
+          <tr><td>VDP1</td><td>Master</td><td>Comandos e texturas dos quads. Teto 2200 vértices e 1700 polígonos</td></tr>
+          <tr><td>VDP2</td><td>Master</td><td>Céu, mapa, velocímetro, telemetria. A arte destes três últimos já está aqui</td></tr>
+          <tr><td>SCSP</td><td>Master</td><td>Motor</td></tr>
+        </tbody>
+      </table>
+    </section>
 
     <section id="fluxo" aria-labelledby="fluxo-title">
       <div class="section-head">
@@ -251,7 +367,7 @@
         <div class="diagram-scroll" tabindex="0" aria-label="Diagrama de fluxo de dados; role horizontalmente em telas pequenas">
           <svg viewBox="0 0 1360 850" role="img" aria-labelledby="flow-svg-title flow-svg-desc" xmlns="http://www.w3.org/2000/svg">
             <title id="flow-svg-title">Fluxo de dados do quadro atual</title>
-            <desc id="flow-svg-desc">Entrada e estado de gameplay no Master geram um pacote em Work RAM. O Slave executa Tick e Step consultando TCOL e publica uma pose. O Master consome a pose, atualiza áudio, NPCs e câmera, prepara a esteira, desenha pista e carros no VDP1, atualiza background e HUD pelo VDP2 e sincroniza o quadro.</desc>
+            <desc id="flow-svg-desc">A entrada no Master gera um pacote cache-through. O Slave executa Tick e CarPhysics::Step no TCOL do cartucho e, no fim do job, o passo dos NPCs com PATH e tabela de km/h na Low. O Master aplica a pose publicada no quadro anterior, desenha a esteira e os carros no VDP1, atualiza céu, HUD, mapa e velocímetro no VDP2 e sincroniza o quadro.</desc>
             <defs>
               <marker id="fm" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#70d3ef"/></marker>
               <marker id="fs" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#8be4ae"/></marker>
@@ -302,14 +418,14 @@
             <g>
               <rect class="node node-slave" x="783" y="92" width="208" height="102" rx="10"/>
               <text class="node-title" x="799" y="125">SimulationTask</text>
-              <text class="node-sub" x="799" y="151">Tick + Physics::Step</text>
-              <text class="node-sub" x="799" y="173">Slave SH-2</text>
+              <text class="node-sub" x="799" y="151">Step, depois os NPCs</text>
+              <text class="node-sub" x="799" y="173">um slSlaveFunc</text>
             </g>
             <g>
               <rect class="node node-memory" x="1030" y="92" width="290" height="102" rx="10"/>
-              <text class="node-title" x="1046" y="125">TCOL / consulta de solo</text>
-              <text class="node-sub" x="1046" y="151">malha independente do streaming</text>
-              <text class="node-sub" x="1046" y="173">faces de solo e paredes</text>
+              <text class="node-title" x="1046" y="125">TCOL no cartucho</text>
+              <text class="node-sub" x="1046" y="151">solo e paredes, barramento A</text>
+              <text class="node-sub" x="1046" y="173">PATH e km/h ficam na Low</text>
             </g>
 
             <g>
@@ -321,14 +437,14 @@
             <g>
               <rect class="node node-master" x="535" y="335" width="208" height="109" rx="10"/>
               <text class="node-title" x="551" y="367">Aplicar pose</text>
-              <text class="node-sub" x="551" y="391">carro / áudio / volta</text>
-              <text class="node-sub" x="551" y="413">NPCs no Master</text>
+              <text class="node-sub" x="551" y="391">jogador e mailbox</text>
+              <text class="node-sub" x="551" y="413">um quadro de atraso</text>
             </g>
             <g>
               <rect class="node node-memory" x="783" y="335" width="208" height="109" rx="10"/>
               <text class="node-title" x="799" y="367">Pose publicada</text>
               <text class="node-sub" x="799" y="391">posição, yaw, segmento</text>
-              <text class="node-sub" x="799" y="413">consumo não bloqueante</text>
+              <text class="node-sub" x="799" y="413">cache-through</text>
             </g>
             <g>
               <rect class="node node-master" x="1030" y="335" width="290" height="109" rx="10"/>
@@ -347,7 +463,7 @@
             <g>
               <rect class="node node-master" x="535" y="626" width="208" height="132" rx="10"/>
               <text class="node-title" x="551" y="657">Render do carro</text>
-              <text class="node-sub" x="551" y="683">principal + NPC</text>
+              <text class="node-sub" x="551" y="683">poses já publicadas</text>
               <text class="node-sub" x="551" y="705">comandos SGL</text>
               <text class="node-sub" x="551" y="730">Master SH-2</text>
             </g>
@@ -361,97 +477,103 @@
             <g>
               <rect class="node node-video" x="1030" y="626" width="290" height="132" rx="10"/>
               <text class="node-title" x="1046" y="657">VDP2 + composição</text>
-              <text class="node-sub" x="1046" y="683">background / HUD / mapa</text>
+              <text class="node-sub" x="1046" y="683">céu, HUD, mapa, velocímetro</text>
               <text class="node-sub" x="1046" y="705">combina com a saída VDP1</text>
               <text class="node-sub" x="1046" y="730">quadro apresentado</text>
             </g>
           </svg>
         </div>
-        <figcaption>Fluxo lógico do perfil atual. O caminho de fallback está separado para não sugerir que Master e Slave executam a física ao mesmo tempo.</figcaption>
+        <figcaption>Caminho da corrida rápida. A seta tracejada é o fallback: TCOL ainda em carga, ou despacho recusado. Nesse caso a física roda no Master, no mesmo quadro, e a Slave fica fora.</figcaption>
       </figure>
       <div class="text-flow">
-        <article><h3 class="master">1 · Master prepara</h3><p>Entrada e estado do quadro geram um <code>SimulationPayload</code>. A pista visível e a câmera continuam sob controle do Master.</p></article>
-        <article><h3 class="slave">2 · Slave calcula</h3><p>Um job de física usa a TCOL e escreve a pose em outro buffer. A conclusão é sinalizada antes de o Master ler o resultado.</p></article>
-        <article><h3 class="video">3 · Master apresenta</h3><p>O Master aplica a última pose disponível, atualiza áudio e NPCs, desenha pista e carros e finaliza a saída visual.</p></article>
+        <article><h3 class="master">1 · Master prepara</h3><p>A entrada monta o <code>SimulationPayload</code>. O despacho sai antes do desenho. A tabela de km/h é copiada uma vez para a Low, com <code>slCashPurge</code> antes do preenchimento cache-through.</p></article>
+        <article><h3 class="slave">2 · Slave calcula</h3><p><code>Tick</code> e <code>CarPhysics::Step</code> leem o TCOL no cartucho. No fim do mesmo job os NPCs andam no <code>PATH.NYA</code> com o espelho de km/h. O <code>doneFlag</code> sobe depois do mailbox.</p></article>
+        <article><h3 class="video">3 · Master apresenta</h3><p>Câmera, esteira e carros usam a pose do quadro anterior. VDP1, VDP2 e SCSP ficam na Master. O desenho segue com o job ainda em curso.</p></article>
       </div>
     </section>
 
     <section id="sequencia" aria-labelledby="sequence-title">
       <div class="section-head">
         <h2 id="sequence-title">Diagrama de sequência</h2>
-        <p>Tempo desce na página; no celular, arraste lateralmente.</p>
+        <p>Tempo desce na página. O retângulo verde é o job inteiro, física e NPCs.</p>
       </div>
       <figure>
-        <div class="diagram-scroll" tabindex="0" aria-label="Diagrama de sequência; role horizontalmente em telas pequenas">
-          <svg viewBox="0 0 1360 1120" role="img" aria-labelledby="seq-svg-title seq-svg-desc" xmlns="http://www.w3.org/2000/svg">
-            <title id="seq-svg-title">Sequência de um quadro com simulação assíncrona</title>
-            <desc id="seq-svg-desc">No início do quadro o Master consulta entrada e resultados prontos, monta o estado e despacha a simulação para o Slave. Em paralelo, o Master atualiza NPCs e background. O Slave consulta TCOL e publica a pose. O Master tenta consumir o resultado sem bloquear, atualiza câmera e HUD, renderiza pista e carros e sincroniza VDP. Se o resultado não chegou, usa a pose publicada anteriormente.</desc>
+        <div class="diagram-scroll" tabindex="0" aria-label="Diagrama de sequência da corrida rápida; role horizontalmente em telas pequenas">
+          <svg viewBox="0 0 1360 1180" role="img" aria-labelledby="seq-svg-title seq-svg-desc" xmlns="http://www.w3.org/2000/svg">
+            <title id="seq-svg-title">Sequência de um quadro da corrida rápida</title>
+            <desc id="seq-svg-desc">No início o Master consome a pose do quadro anterior e despacha a Slave antes do desenho. A Slave faz Tick e CarPhysics::Step no TCOL do cartucho. Enquanto isso o Master atualiza câmera, fundo, esteira e carros com a pose já publicada. No fim do mesmo job a Slave avança os NPCs no PATH da Low e escreve o mailbox. O Master escreve VDP2 e fecha com slSynch. O kick permanece antes do desenho.</desc>
             <defs>
               <marker id="sm" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#70d3ef"/></marker>
               <marker id="ss" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#8be4ae"/></marker>
               <marker id="sw" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#f0ca76"/></marker>
               <marker id="sv" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L9 4.5 L0 9Z" fill="#d4b1f4"/></marker>
             </defs>
-            <rect class="lane" x="20" y="24" width="1320" height="1054" rx="13"/>
-            <rect class="node node-master" x="134" y="47" width="205" height="56" rx="9"/>
-            <rect class="node node-memory" x="419" y="47" width="205" height="56" rx="9"/>
-            <rect class="node node-slave" x="704" y="47" width="205" height="56" rx="9"/>
-            <rect class="node node-memory" x="930" y="47" width="170" height="56" rx="9"/>
-            <rect class="node node-video" x="1145" y="47" width="170" height="56" rx="9"/>
-            <text class="node-title" x="172" y="81">Master SH-2</text>
-            <text class="node-title" x="450" y="81">Work RAM</text>
-            <text class="node-title" x="748" y="81">Slave SH-2</text>
-            <text class="node-title" x="986" y="81">TCOL</text>
-            <text class="node-title" x="1205" y="81">VDP</text>
-            <path class="lifeline" d="M236 103 V1046 M521 103 V1046 M806 103 V1046 M1015 103 V1046 M1230 103 V1046"/>
-            <path class="time-rule" d="M54 190 H1306 M54 370 H1306 M54 565 H1306 M54 785 H1306 M54 990 H1306"/>
-            <text class="time" x="53" y="148">N · início</text>
-            <text class="time" x="53" y="408">N · overlap</text>
-            <text class="time" x="53" y="608">N · render</text>
-            <text class="time" x="53" y="826">N · fim</text>
-            <text class="time" x="53" y="1028">N+1</text>
+            <rect class="lane" x="20" y="24" width="1320" height="1124" rx="13"/>
+            <rect class="node node-master" x="118" y="44" width="188" height="52" rx="9"/>
+            <rect class="node node-memory" x="360" y="44" width="188" height="52" rx="9"/>
+            <rect class="node node-slave" x="604" y="44" width="188" height="52" rx="9"/>
+            <rect class="node node-memory" x="846" y="44" width="210" height="52" rx="9"/>
+            <rect class="node node-video" x="1110" y="44" width="200" height="52" rx="9"/>
+            <text class="node-title" x="150" y="76">Master SH-2</text>
+            <text class="node-title" x="404" y="76">Work RAM</text>
+            <text class="node-title" x="648" y="76">Slave SH-2</text>
+            <text class="node-title" x="878" y="76">Cartucho / Low</text>
+            <text class="node-title" x="1168" y="76">VDP / SCSP</text>
+            <path class="lifeline" d="M212 96 V1116 M454 96 V1116 M698 96 V1116 M951 96 V1116 M1210 96 V1116"/>
+            <path class="time-rule" d="M48 168 H1312 M48 360 H1312 M48 560 H1312 M48 820 H1312 M48 1048 H1312"/>
+            <text class="time" x="48" y="140">N · início</text>
+            <text class="time" x="48" y="392">N · desenho</text>
+            <text class="time" x="48" y="592">N · carros</text>
+            <text class="time" x="48" y="852">N · fim do job</text>
+            <text class="time" x="48" y="1080">N+1</text>
 
-            <rect class="activity-master" x="228" y="120" width="16" height="865" rx="5"/>
-            <rect class="activity-slave" x="798" y="266" width="16" height="244" rx="5"/>
-            <text class="seq-label" x="257" y="144">1. Entrada + ConsumeCompletedJobs</text>
-            <path class="edge memory optional" d="M513 168 H248" marker-end="url(#sw)"/>
-            <text class="seq-note" x="283" y="162">pose anterior, se pronta</text>
+            <rect class="activity-master" x="204" y="112" width="16" height="960" rx="5"/>
+            <rect class="activity-slave" x="690" y="268" width="16" height="620" rx="5"/>
 
-            <text class="seq-label" x="257" y="226">2. BuildGameplayFrameState</text>
-            <path class="edge memory" d="M244 248 H513" marker-end="url(#sw)"/>
-            <text class="seq-note" x="321" y="242">pacote de entrada N</text>
-            <path class="edge master" d="M244 284 H798" marker-end="url(#sm)"/>
-            <text class="seq-note" x="575" y="278">ExecuteOnSlave</text>
+            <text class="seq-label" x="232" y="132">1. Entrada e ConsumeCompletedJobs</text>
+            <path class="edge memory optional" d="M446 156 H220" marker-end="url(#sw)"/>
+            <text class="seq-note" x="248" y="150">pose e mailbox do quadro anterior</text>
 
-            <text class="seq-label" x="827" y="323">3. Tick + Physics::Step</text>
-            <path class="edge slave" d="M814 344 H1007" marker-end="url(#ss)"/>
-            <text class="seq-note" x="892" y="337">Sample / TCOL</text>
-            <path class="edge memory optional" d="M1007 389 H814" marker-end="url(#sw)"/>
-            <text class="seq-note" x="858" y="382">solo / paredes</text>
-            <text class="seq-label" x="257" y="433">4. Master continua: NPCs + background</text>
-            <text class="seq-note" x="257" y="455">não espera o job de física</text>
-            <path class="edge memory" d="M798 488 H529" marker-end="url(#sw)"/>
-            <text class="seq-note" x="587" y="481">pose + doneFlag</text>
-            <path class="edge memory optional" d="M513 536 H248" marker-end="url(#sw)"/>
-            <text class="seq-note" x="271" y="529">5. consume se pronto; senão reutiliza pose</text>
+            <text class="seq-label" x="232" y="204">2. BuildGameplayFrameState</text>
+            <path class="edge memory" d="M220 228 H446" marker-end="url(#sw)"/>
+            <text class="seq-note" x="268" y="222">pacote cache-through do quadro N</text>
+            <path class="edge master" d="M220 268 H690" marker-end="url(#sm)"/>
+            <text class="seq-note" x="360" y="262">ExecuteOnSlave, antes do desenho</text>
 
-            <text class="seq-label" x="257" y="630">6. Câmera, foco e HUD</text>
-            <text class="seq-label" x="257" y="691">7. TrackSystem: janela, prefetch, LOD e draw</text>
-            <path class="edge video" d="M244 716 H1222" marker-end="url(#sv)"/>
-            <text class="seq-note" x="736" y="709">comandos SGL → VDP1</text>
-            <text class="seq-label" x="257" y="762">8. Render do carro principal + NPC</text>
-            <path class="edge video" d="M244 776 H1222" marker-end="url(#sv)"/>
+            <text class="seq-label" x="724" y="312">3. Tick e CarPhysics::Step</text>
+            <path class="edge slave" d="M706 336 H943" marker-end="url(#ss)"/>
+            <text class="seq-note" x="760" y="330">TCOL no cartucho</text>
+            <path class="edge memory" d="M943 372 H706" marker-end="url(#sw)"/>
+            <text class="seq-note" x="760" y="366">solo e paredes</text>
 
-            <text class="seq-label" x="257" y="849">9. HUD final + drain não bloqueante</text>
-            <path class="edge video" d="M244 881 H1222" marker-end="url(#sv)"/>
-            <text class="seq-note" x="797" y="873">VDP2: fundo / HUD / mapa</text>
-            <text class="seq-label" x="257" y="929">10. SRL::Core::Synchronize</text>
-            <path class="edge video" d="M244 950 H1222" marker-end="url(#sv)"/>
-            <text class="seq-note" x="715" y="943">fechamento/apresentação do quadro</text>
-            <text class="seq-note" x="257" y="1032">Repetir: consumir resultado pendente; criar próximo pacote.</text>
+            <text class="seq-label" x="232" y="424">4. Câmera e fundo</text>
+            <text class="seq-note" x="232" y="446">segundo consume, com a pose que já chegou</text>
+            <text class="seq-label" x="232" y="500">5. TrackSystem: janela na Low, LOD e draw</text>
+            <path class="edge memory" d="M220 524 H943" marker-end="url(#sw)"/>
+            <text class="seq-note" x="520" y="518">malha da esteira na Low</text>
+
+            <text class="seq-label" x="232" y="620">6. Carros com a pose publicada</text>
+            <path class="edge video" d="M220 648 H1202" marker-end="url(#sv)"/>
+            <text class="seq-note" x="360" y="642">fila SGL, desenho no slSynch</text>
+            <text class="seq-note" x="232" y="678">o envio dos carros usa o mailbox anterior</text>
+
+            <text class="seq-label" x="724" y="760">7. NPCs no fim do mesmo job</text>
+            <path class="edge slave" d="M706 788 H943" marker-end="url(#ss)"/>
+            <text class="seq-note" x="748" y="782">PATH e km/h na Low</text>
+            <path class="edge memory" d="M690 836 H462" marker-end="url(#sw)"/>
+            <text class="seq-note" x="500" y="830">mailbox, depois doneFlag</text>
+            <text class="seq-note" x="724" y="868">s inclui a física e estes cerca de 3 ms</text>
+
+            <text class="seq-label" x="232" y="920">8. VDP2 e motor</text>
+            <path class="edge video" d="M220 948 H1202" marker-end="url(#sv)"/>
+            <text class="seq-note" x="360" y="942">céu, mapa, velocímetro, telemetria, pitch</text>
+            <text class="seq-label" x="232" y="996">9. slSynch</text>
+            <path class="edge video" d="M220 1020 H1202" marker-end="url(#sv)"/>
+            <text class="seq-note" x="360" y="1014">High e VDP1. O job pode cruzar este trecho</text>
+            <text class="seq-note" x="232" y="1104">N+1 começa de novo no consume da pose que este job publicou.</text>
           </svg>
         </div>
-        <figcaption>O retângulo verde indica o período do job do Slave, não uma duração fixa. A segunda leitura da pose ocorre após o trabalho de background; se o job ainda não terminou, o Master segue com a última pose válida.</figcaption>
+        <figcaption>O retângulo verde cobre o job inteiro. Com a física leve, os NPCs começam perto do fim do desenho. Com a física pesada, encontram o <code>slSynch</code>. O vídeo 5 mediu <code>s</code> de 25 a 33 ms dentro de quadros de 33 a 49 ms, então o job cabia no quadro. <code>s</code> é o pico em 60 quadros e inclui os NPCs. <code>n</code> é só o passo dos NPCs.</figcaption>
       </figure>
     </section>
 
@@ -460,8 +582,10 @@
       <div class="notes">
         <article><h3>TCOL ainda não pronta</h3><p>A simulação não é despachada ao Slave. O Master executa gameplay e física sincronicamente para evitar que ambos percorram malhas que a esteira está alterando.</p></article>
         <article><h3>Transferência distante de foco</h3><p>Antes de realocar a janela da pista, o Master termina qualquer job de física ainda em curso. Essa espera obrigatória protege os dados compartilhados; não pertence ao caminho normal de cada quadro.</p></article>
-        <article><h3>Job do Slave atrasado</h3><p>O Master não espera no modo assíncrono: usa o último estado publicado. O próximo quadro tenta consumir o resultado pendente antes de enviar outro job.</p></article>
-        <article><h3>Um slot para jobs Slave</h3><p>O produtor da pista e o depth-sort estão configurados para o Master. Ligar outro <code>ExecuteOnSlave</code> sem escalonar jobs pode substituir o <code>slSlaveFunc</code> da física.</p></article>
+        <article><h3>Job ainda em curso</h3><p>O consume do caminho normal devolve a pose que já está pronta. Câmera, esteira e carros seguem com ela. O quadro seguinte lê o mailbox quando o <code>doneFlag</code> sobe.</p></article>
+        <article><h3>Um slot de Slave</h3><p>Pista, depth-sort, VDP e SCSP ficam na Master. Um segundo <code>ExecuteOnSlave</code> no mesmo quadro substitui o <code>slSlaveFunc</code> da física e dos NPCs.</p></article>
+        <article><h3>Contagem</h3><p><code>NpcsMayAdvance</code> fica falso fora de OutLap e Running. A linha <code>SL</code> pode mostrar <code>n</code> 0 enquanto os carros estão parados na largada. No vídeo 5 isso coincidiu com 30,0 fps, dois vblanks.</p></article>
+        <article><h3>Índice SDR e tabela de km/h</h3><p>O índice de 4097 ids é alocado uma vez na Low, na primeira carga de um SDR. Se o malloc falha, a carga volta à varredura por nome. A imagem de <code>kSectionSpeeds</code> permanece no <code>.data</code>. O espelho na Low tem 29 linhas, 174 bytes, e é a tabela que a Slave lê.</p></article>
       </div>
     </section>
 
@@ -474,9 +598,11 @@
         <li><a href="src/frame_worker_tasks.hpp">src/frame_worker_tasks.hpp</a><span>Conteúdo do <code>SimulationTask</code> e publicação em cache-through.</span></li>
         <li><a href="src/track_system.cxx">src/track_system.cxx</a><span>Esteira, LOD, working set, draw e modo Slave da pista.</span></li>
         <li><a href="src/game_loop_debug_ops.hpp">src/game_loop_debug_ops.hpp</a><span>Como a divisão SH-2 é resumida na telemetria.</span></li>
+        <li><a href="src/auto_lap_speed_policy.hpp">src/auto_lap_speed_policy.hpp</a><span>Tabela de km/h na imagem e o ponteiro da cópia na Low.</span></li>
+        <li><a href="src/fast_race_npc_pose.hpp">src/fast_race_npc_pose.hpp</a><span>Mailbox das poses publicadas para o desenho.</span></li>
       </ul>
     </section>
   </main>
-  <footer><div class="shell">Interlagos Racing · documentação técnica do fluxo runtime · versão do código consultada em 03/11/2026</div></footer>
+  <footer><div class="shell">Interlagos Racing · fluxo do quadro da corrida rápida · código e mapa consultados em 02/12/2026</div></footer>
 </body>
 </html>

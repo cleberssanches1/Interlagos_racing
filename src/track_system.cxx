@@ -3545,7 +3545,11 @@ static PackedAssetCache sSdrPackCache{};
     static size_t sSdrTrustedEntries = 0;
     static char sSdrBestPath[96]{};
     static size_t sSdrBestEntries = 0;
-    static std::array<int32_t, 4097> sSdrEntryById{};
+    // 4097 ids would be 16 KiB of High Work RAM .bss. The lookup is only used
+    // when a segment is admitted, so the table lives in Low Work RAM.
+    static constexpr size_t kSdrEntrySlots = 4097u;
+    static int32_t* sSdrEntryById = nullptr;
+    static bool sSdrEntryByIdAllocFailed = false;
     static bool sSdrEntryByIdBuilt = false;
     static size_t sSdrEntryByIdCount = 0;
     static char sSdrEntryByIdSource[96]{};
@@ -3597,14 +3601,30 @@ static PackedAssetCache sSdrPackCache{};
         return outId > 0;
     };
 
+    auto ensureSdrEntryById = [&]() -> bool
+    {
+        if (sSdrEntryById != nullptr) return true;
+        if (sSdrEntryByIdAllocFailed) return false;
+        void* mem = SRL::Memory::LowWorkRam::Malloc(kSdrEntrySlots * sizeof(int32_t));
+        if (mem == nullptr)
+        {
+            sSdrEntryByIdAllocFailed = true;
+            return false;
+        }
+        sSdrEntryById = static_cast<int32_t*>(mem);
+        for (size_t i = 0; i < kSdrEntrySlots; ++i) sSdrEntryById[i] = -1;
+        return true;
+    };
+
     auto rebuildSdrEntryLookup = [&]()
     {
-        for (size_t i = 0; i < sSdrEntryById.size(); ++i) sSdrEntryById[i] = -1;
+        if (!ensureSdrEntryById()) return;
+        for (size_t i = 0; i < kSdrEntrySlots; ++i) sSdrEntryById[i] = -1;
         for (size_t i = 0; i < sSdrPackCache.entries.size(); ++i)
         {
             int32_t id = -1;
             if (!parseSdrNameToId(sSdrPackCache.entries[i].name, id)) continue;
-            if (id <= 0 || static_cast<size_t>(id) >= sSdrEntryById.size()) continue;
+            if (id <= 0 || static_cast<size_t>(id) >= kSdrEntrySlots) continue;
             if (sSdrEntryById[static_cast<size_t>(id)] < 0)
             {
                 sSdrEntryById[static_cast<size_t>(id)] = static_cast<int32_t>(i);
@@ -3626,7 +3646,8 @@ static PackedAssetCache sSdrPackCache{};
     auto tryLoadSdrBySegmentId = [&]() -> bool
     {
         if (segmentId <= 0) return false;
-        if (static_cast<size_t>(segmentId) >= sSdrEntryById.size()) return false;
+        if (!ensureSdrEntryById()) return false;
+        if (static_cast<size_t>(segmentId) >= kSdrEntrySlots) return false;
         const bool sourceChanged = (::strcmp(sSdrEntryByIdSource, sSdrPackCache.sourcePath) != 0);
         if (!sSdrEntryByIdBuilt || sSdrEntryByIdCount != sSdrPackCache.entries.size() || sourceChanged)
         {

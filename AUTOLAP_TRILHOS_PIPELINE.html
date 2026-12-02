@@ -122,6 +122,47 @@
   svg { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); padding: 12px; }
   .note { color: var(--muted); font-size: 0.88rem; }
   a { color: #1e3a8a; }
+  .board {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 12px;
+    margin: 14px 0 8px;
+  }
+  .cpu, .pool {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-top: 4px solid var(--ink);
+    padding: 12px 14px 10px;
+    min-width: 0;
+  }
+  .cpu h3, .pool h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .cpu ul, .pool ul { margin: 0; padding-left: 1.1rem; }
+  .cpu li, .pool li { margin: 0.28rem 0; }
+  .cpu .where, .pool .where { color: var(--muted); font-size: 0.86rem; }
+  .cpu-master { border-top-color: #9a3412; }
+  .cpu-slave { border-top-color: #0f766e; }
+  .pools {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 12px 0 4px;
+  }
+  .pool-hwr { border-top-color: #9a3412; }
+  .pool-lwr { border-top-color: #0f766e; }
+  .pool-cart { border-top-color: #1d4ed8; }
+  .pool-vdp1 { border-top-color: #9f1239; }
+  .pool-vdp2 { border-top-color: #5b21b6; }
+  .pool-scsp { border-top-color: #3f6212; }
+  .flow {
+    background: var(--card);
+    border: 1px solid var(--line);
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .flow svg { border: 0; padding: 8px; background: transparent; }
+  @media (max-width: 860px) {
+    .board, .pools { grid-template-columns: 1fr; }
+  }
   @media (max-width: 860px) {
     .g2, .g3 { grid-template-columns: 1fr; }
     header, main { padding-left: 16px; padding-right: 16px; }
@@ -138,6 +179,7 @@
 </header>
 <main>
 <nav class="toc" aria-label="Seções">
+  <a href="#mesa">Quadro atual</a>
   <a href="#fases">Fases deste teste</a>
   <a href="#sequencia">Sequência</a>
   <a href="#corrida">Corrida futura</a>
@@ -152,6 +194,136 @@
   <strong>O que o clipe mostra.</strong>
   Dezenove NPCs mais o carro do jogador seguem os três guias de <code>PATH.NYA</code>. O passo dos trilhos custa cerca de 3 a 8 ms. O quadro inteiro custa 44 a 50 ms (cerca de 20 a 23 fps, nenhum quadro dentro de 16,7 ms). O pico de quads chega a 2162, acima do teto da SGL de 1700 (<span class="num">M:-462</span>). Nesse trecho a Low Work RAM e o cartucho de 4 MB estão folgados. O ganho está em desenhar menos carros distantes, dentro do teto que já existe.
 </section>
+
+<h2 id="mesa">Quem processa o quê na corrida rápida</h2>
+<p>Este quadro é o que o código faz hoje, com o jogador em <code>CarPhysics</code> e os 19 NPCs no trilho. O clipe dos trilhos, mais abaixo, é outra cena: lá a Slave ficava parada. No vídeo 5 a Slave trabalha, <code>n</code> fica em 3 ms, e o quadro com a pista na tela continua em 45–49 ms.</p>
+<p>As duas SH-2 não dividem uma mesa só. A High Work RAM é o barramento da CPU, 32 bits. A Low Work RAM é DRAM de 16 bits. O cartucho está no barramento A. VDP1, VDP2 e o som estão no barramento B. O desenho trava quando as duas sentam na mesma mesa ao mesmo tempo.</p>
+
+<div class="flow" role="img" aria-label="Master na High e na VDP, Slave no cartucho e na Low, no mesmo quadro">
+<svg viewBox="0 0 920 280" xmlns="http://www.w3.org/2000/svg">
+  <title>Um quadro da corrida rápida</title>
+  <rect x="16" y="16" width="430" height="118" fill="#fff7ed" stroke="#9a3412" stroke-width="1.5"/>
+  <text x="32" y="42" fill="#9a3412" font-size="16" font-family="Segoe UI, Georgia, serif" font-weight="700">Master SH-2</text>
+  <text x="32" y="68" fill="#1c1915" font-size="14" font-family="Segoe UI, Georgia, serif">Câmera, esteira, fila de quads, slSynch</text>
+  <text x="32" y="90" fill="#3f3a33" font-size="13" font-family="Segoe UI, Georgia, serif">HUD, mapa, velocímetro e som no fim</text>
+  <text x="32" y="116" fill="#3f3a33" font-size="13" font-family="Segoe UI, Georgia, serif">Dispara a Slave antes do desenho. Não espera.</text>
+  <rect x="474" y="16" width="430" height="118" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="490" y="42" fill="#0f766e" font-size="16" font-family="Segoe UI, Georgia, serif" font-weight="700">Slave SH-2</text>
+  <text x="490" y="68" fill="#1c1915" font-size="14" font-family="Segoe UI, Georgia, serif">1. Física do jogador, TCOL no cartucho</text>
+  <text x="490" y="90" fill="#1c1915" font-size="14" font-family="Segoe UI, Georgia, serif">2. 19 NPCs no PATH, cerca de 3 ms</text>
+  <text x="490" y="116" fill="#3f3a33" font-size="13" font-family="Segoe UI, Georgia, serif">Um slSlaveFunc só. Publica a pose e solta.</text>
+  <rect x="16" y="168" width="200" height="92" fill="#fff7ed" stroke="#c5d2dc"/>
+  <text x="28" y="192" fill="#9a3412" font-size="14" font-family="Segoe UI, Georgia, serif" font-weight="700">High 1 MiB</text>
+  <text x="28" y="214" fill="#1c1915" font-size="13" font-family="Segoe UI, Georgia, serif">Código, seno, WorkArea</text>
+  <text x="28" y="234" fill="#3f3a33" font-size="12" font-family="Segoe UI, Georgia, serif">slSynch lê esta mesa</text>
+  <rect x="232" y="168" width="220" height="92" fill="#f0fdfa" stroke="#c5d2dc"/>
+  <text x="244" y="192" fill="#0f766e" font-size="14" font-family="Segoe UI, Georgia, serif" font-weight="700">Low 1 MiB</text>
+  <text x="244" y="214" fill="#1c1915" font-size="13" font-family="Segoe UI, Georgia, serif">Esteira, PATH, índice SDR</text>
+  <text x="244" y="234" fill="#3f3a33" font-size="12" font-family="Segoe UI, Georgia, serif">Tabela de km/h dos NPCs</text>
+  <rect x="468" y="168" width="200" height="92" fill="#eff6ff" stroke="#c5d2dc"/>
+  <text x="480" y="192" fill="#1d4ed8" font-size="14" font-family="Segoe UI, Georgia, serif" font-weight="700">Cartucho 4 MiB</text>
+  <text x="480" y="214" fill="#1c1915" font-size="13" font-family="Segoe UI, Georgia, serif">TCOL, malha, textura</text>
+  <text x="480" y="234" fill="#3f3a33" font-size="12" font-family="Segoe UI, Georgia, serif">A física lê daqui</text>
+  <rect x="684" y="168" width="220" height="92" fill="#fdf2f8" stroke="#c5d2dc"/>
+  <text x="696" y="192" fill="#9f1239" font-size="14" font-family="Segoe UI, Georgia, serif" font-weight="700">VDP1 e VDP2</text>
+  <text x="696" y="214" fill="#1c1915" font-size="13" font-family="Segoe UI, Georgia, serif">Quads, céu, mapa, HUD</text>
+  <text x="696" y="234" fill="#3f3a33" font-size="12" font-family="Segoe UI, Georgia, serif">Só a Master escreve</text>
+</svg>
+</div>
+
+<div class="board">
+  <article class="cpu cpu-master">
+    <h3>Master SH-2</h3>
+    <p class="where">Dona da SGL, das VDPs e do som. O tempo do quadro é o tempo dela.</p>
+    <ul>
+      <li>Consome a pose que a Slave publicou no quadro anterior.</li>
+      <li>Câmera e esteira. <code>DrawMesh</code> lê a janela na Low.</li>
+      <li><code>slSynch</code> transforma a WorkArea na High e escreve a VDP1. É o bloco longo, cerca de 30 ms com a pista cheia.</li>
+      <li>Telemetria na NBG3, minimapa na NBG1, velocímetro na NBG2. A arte já está na VDP2. Não há bitmap desses três na Work RAM.</li>
+      <li>Motor no SCSP, poucos writes.</li>
+    </ul>
+  </article>
+  <article class="cpu cpu-slave">
+    <h3>Slave SH-2</h3>
+    <p class="where">Um <code>slSlaveFunc</code>. Física primeiro, NPCs no fim do mesmo job.</p>
+    <ul>
+      <li><code>CarPhysics::Step</code> lê o TCOL no cartucho enquanto a Master desenha a malha na Low. Barramentos diferentes.</li>
+      <li>Os 19 NPCs leem <code>PATH.NYA</code> e a tabela de km/h na Low. Não chamam <code>CarPhysics</code>.</li>
+      <li>No vídeo 5, <code>n</code> ficou em 3 ms e <code>s</code> ficou abaixo do quadro (25 a 33 ms dentro de 33 a 49 ms).</li>
+      <li>A pose sai por um pacote cache-through. Um quadro de atraso é o combinado.</li>
+    </ul>
+  </article>
+</div>
+
+<div class="pools">
+  <article class="pool pool-hwr">
+    <h3>High Work RAM</h3>
+    <p class="where">1 MiB, 32 bits. Mapa deste ISO: código 591 KiB, WorkArea 237 KiB, <code>.bss</code> 44 KiB, heap 94 KiB.</p>
+    <ul>
+      <li>Código, <code>sin_tbl</code>, fila da SGL. Ficam aqui.</li>
+      <li>Estado do carro, da câmera e as strings do <code>Print</code>.</li>
+      <li>O índice SDR de 16 KiB saiu do <code>.bss</code>. A esteira não cabe nos 78 KiB livres.</li>
+    </ul>
+  </article>
+  <article class="pool pool-lwr">
+    <h3>Low Work RAM</h3>
+    <p class="where">1 MiB, 16 bits. Folgada no clipe dos trilhos, cerca de 770 KiB livres.</p>
+    <ul>
+      <li>Janela da esteira, scratch de slide, <code>PATH.NYA</code> e as rotas.</li>
+      <li>Índice <code>sSdrEntryById</code>, 4097 ids, alocado uma vez na admissão.</li>
+      <li>Cópia da tabela de km/h, escrita cache-through antes da Slave ler.</li>
+      <li>O céu só passa aqui no upload. Depois, <code>LWR0</code>.</li>
+    </ul>
+  </article>
+  <article class="pool pool-cart">
+    <h3>Cartucho</h3>
+    <p class="where">4 MiB no barramento A. A carga do TGA do mapa e do velocímetro é liberada depois da VDP2.</p>
+    <ul>
+      <li><code>TCOL</code>, <code>TRKRDRL</code>, <code>TBKLOD0</code>, malha do carro.</li>
+      <li>A física da Slave lê o TCOL daqui, longe da Low que a Master desenha.</li>
+    </ul>
+  </article>
+  <article class="pool pool-vdp1">
+    <h3>VDP1</h3>
+    <p class="where">Textura residente e comandos de 32 bytes. Só a Master, dentro do <code>slSynch</code>.</p>
+    <ul>
+      <li>O teto da SGL continua 2200 vértices e 1700 polígonos. Não sobe.</li>
+    </ul>
+  </article>
+  <article class="pool pool-vdp2">
+    <h3>VDP2</h3>
+    <p class="where">NBG0 céu, NBG1 mapa, NBG2 velocímetro, NBG3 texto de debug.</p>
+    <ul>
+      <li>Levar telemetria, mapa ou velocímetro para a Low não encurta o quadro. O custo é a escrita nesta VRAM.</li>
+      <li>O minimapa, no clipe dos trilhos, foi 2–4 ms por compor células, não por estar na Work RAM.</li>
+    </ul>
+  </article>
+  <article class="pool pool-scsp">
+    <h3>SCSP</h3>
+    <p class="where">RAM de som, fora da disputa da Work RAM.</p>
+    <ul>
+      <li><code>ENGSD</code> sobe por um staging na Low e fica no som.</li>
+      <li>O pitch do motor continua na Master.</li>
+    </ul>
+  </article>
+</div>
+
+<table class="prose">
+  <caption class="note">O mesmo quadro, em texto. Cor não é o único rótulo.</caption>
+  <thead>
+    <tr><th>Componente</th><th>Quem escreve ou lê no quadro</th><th>O que processa</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Master SH-2</td><td>O quadro inteiro</td><td>Câmera, esteira, <code>slSynch</code>, HUD, mapa, velocímetro, som</td></tr>
+    <tr><td>Slave SH-2</td><td>Sobreposto ao desenho e ao sync</td><td>Física do jogador, depois os 19 NPCs</td></tr>
+    <tr><td>High Work RAM</td><td>Master no sync. Slave quase não</td><td>Código, seno, WorkArea, estado vivo</td></tr>
+    <tr><td>Low Work RAM</td><td>Master no desenho. Slave nos NPCs</td><td>Esteira, PATH, índice SDR, tabela de km/h</td></tr>
+    <tr><td>Cartucho</td><td>Slave na física. Master se a esteira desliza</td><td>TCOL, malha baixa, textura 64</td></tr>
+    <tr><td>VDP1</td><td>Master</td><td>Comandos e texturas dos quads</td></tr>
+    <tr><td>VDP2</td><td>Master</td><td>Céu, mapa, velocímetro, telemetria</td></tr>
+    <tr><td>SCSP</td><td>Master</td><td>Motor</td></tr>
+  </tbody>
+</table>
 
 <h2 id="fases">O quadro filmado, fase por fase</h2>
 <p>Largura das faixas segue o tempo medido neste clipe, não a ordem do código apenas. Tudo abaixo roda no Master. O Slave fica o quadro inteiro sem job: <code>TickRailAutoLap</code> substitui <code>ExecuteGameplayFrame</code>, que é quem ocupava o único <code>slSlaveFunc</code>.</p>
@@ -723,7 +895,7 @@
   <li><strong>Menu.</strong> <code>CORRIDA RAPIDA</code> fica disponível. Não entra em <code>StartsAutoLap</code> nem em <code>StartsRailAutoLap</code>. A confirmação diz o limite de voltas e os 19 NPCs.</li>
   <li><strong>Relógio.</strong> Mesmos <code>TIME_ATTACK_LAPS</code>, segmento de largada 13 e recorde do time attack. Contagem e bandeirada bloqueiam o controle. Os NPCs só andam em <code>OutLap</code> e <code>Running</code>.</li>
   <li><strong>Grid.</strong> A política pura <code>FastRacePolicy</code> coloca os pares um segmento atrás da largada, guias 0 e 2. O armamento acontece depois do boot, sem mover o jogador e sem <code>railActive_</code>. Um slot sem vértice no segmento é pulado.</li>
-  <li><strong>Passo.</strong> O mesmo <code>AutoLapRailMotion::Step</code>, velocidade e tráfego do modo trilhos. Roda no Master, antes de despachar a física, sobre a pose já publicada. A ultrapassagem que chama <code>FindSurfaceY</code> só começa quando a Slave não está dentro dessa consulta.</li>
+  <li><strong>Passo.</strong> O mesmo <code>AutoLapRailMotion::Step</code>, no fim do job da Slave, depois de <code>CarPhysics::Step</code>. A tabela de km/h que esse passo lê fica na Low. A ultrapassagem que chama <code>FindSurfaceY</code> roda na Slave, em sequência, e a Master não entra nessa consulta enquanto o job está no ar.</li>
   <li><strong>Desenho.</strong> Um <code>MeshRenderer</code> só, o corte <code>pista + carros + próximo + 64 &gt; 1700</code> permanece, e o LOD3 distante permanece. <code>SGL_MAX</code> não sobe. Carros fora da janela ou do orçamento não entram na lista.</li>
   <li><strong>Memória.</strong> <code>PATH.NYA</code> continua na LWR, lido uma vez. Sem CD no meio da corrida, sem segundo <code>slSlaveFunc</code>, sem malha extra de NPC e sem trazer o TRKRDR alto.</li>
 </ol>

@@ -15,8 +15,8 @@ SRL_ENABLE_FREQ_ANALYSIS = 1    # Set to 1 if you want to enable frequency analy
 # SGL configuration
 # WorkArea is fixed at 0x060C0000; TransList at 0x060FB800 (~238 KB max).
 # Keep WorkArea below TransList at 0x060FB800 with explicit safety margin.
-SGL_MAX_VERTICES = 2200
-SGL_MAX_POLYGONS = 1700
+SGL_MAX_VERTICES = 2500
+SGL_MAX_POLYGONS = 2000
 SGL_MAX_EVENTS = 64             # Number of events that can be used
 SGL_MAX_WORKS = 64              # Number of works that can be used
 
@@ -56,7 +56,7 @@ AUTO_LAP_RAIL_NPC_RENDER ?= 1
 # Abaixo de LOD2 usa LOD1; de LOD2 ate antes de LOD3 usa LOD2.
 # 0 e 5: todos comecam em LOD2 e mudam para LOD3 aos 5 segmentos.
 AUTO_LAP_CAR_LOD2_SEGMENTS ?= 0
-AUTO_LAP_CAR_LOD3_SEGMENTS ?= 5
+AUTO_LAP_CAR_LOD3_SEGMENTS ?= 3
 # 1 = show rail movement diagnostics and NPC pose markers; 0 = hide them.
 # Recompile after changing: make -B build AUTO_LAP_RAIL_HEADING_DIAG=1
 AUTO_LAP_RAIL_HEADING_DIAG ?= 0

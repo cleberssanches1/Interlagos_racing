@@ -387,6 +387,7 @@
     .frame-block.physics { background: color-mix(in oklch, var(--physics) 20%, var(--surface)); color: var(--physics); }
     .frame-block.wide { flex-grow: 2.4; }
     .frame-block.xwide { flex-grow: 4; }
+    .frame-block.gap { background: transparent; min-width: 0; }
 
     .split {
       display: grid;
@@ -425,7 +426,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 9px 3px;
-      font: 700 0.68rem/1 var(--mono);
+      font: 700 0.75rem/1 var(--mono);
       background: color-mix(in oklch, var(--blue) 17%, var(--surface));
       color: var(--blue);
     }
@@ -434,7 +435,7 @@
       color: var(--violet);
     }
     .segment .rank { color: var(--ink); font-size: 0.74rem; }
-    .segment .res { font-size: 0.62rem; }
+    .segment .res { font-size: 0.72rem; }
     .car-anchor {
       min-width: 760px;
       display: grid;
@@ -522,9 +523,8 @@
 
     .memory-map {
       display: grid;
-      grid-template-columns: repeat(5, minmax(145px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
       gap: 14px;
-      overflow-x: auto;
     }
     .memory-zone {
       min-width: 145px;
@@ -633,7 +633,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Interlagos / Pipeline Atlas</a>
-      <div class="top-status"><span class="pulse" aria-hidden="true"></span>runtime estabilizado · 09 out 2026</div>
+      <div class="top-status"><span class="pulse" aria-hidden="true"></span>corrida rápida · 02 dez 2026</div>
     </div>
   </header>
 
@@ -658,14 +658,14 @@
       <section class="hero" aria-labelledby="hero-title">
         <div>
           <h1 id="hero-title">Do asset ao <span>pixel.</span></h1>
-          <p class="hero-lead">Uma leitura operacional do pipeline atual: como modelos, famílias, colisão, iluminação e texturas viram uma janela circular de 20 segmentos; como Master e Slave SH-2 dividem o frame; e como o slide em três fases mantém o FPS estável sem publicar slots de textura inválidos.</p>
+          <p class="hero-lead">Uma leitura operacional do pipeline atual: como modelos, famílias, colisão, iluminação e texturas viram uma janela de 20 segmentos em LOD 0/20/0; como a Slave faz a física e os NPCs enquanto a Master desenha; e como o slide em três fases prepara a esteira sem publicar slots inválidos.</p>
         </div>
         <div class="hero-status" aria-label="Configuração atual">
           <div class="status-line"><span>Janela visual</span><strong>20 segmentos</strong></div>
-          <div class="status-line"><span>Perfil LOD</span><strong>0 / 10 / 10</strong></div>
+          <div class="status-line"><span>Perfil LOD</span><strong>0 / 20 / 0</strong></div>
           <div class="status-line"><span>SGL</span><strong>2200 V · 1700 P</strong></div>
-          <div class="status-line"><span>Slide</span><strong class="status-ok">P → B → X</strong></div>
-          <div class="status-line"><span>Resultado observado</span><strong class="status-ok">estável</strong></div>
+          <div class="status-line"><span>NPCs no trilho</span><strong>19</strong></div>
+          <div class="status-line"><span>Quadro cheio, vídeo 5</span><strong>45–49 ms</strong></div>
         </div>
       </section>
 
@@ -679,7 +679,7 @@
           <article class="flow-node violet"><small>BUILD_ALL</small><h3>Catálogo canônico</h3><p>Segmentos, famílias, solo, paredes, direção, iluminação e packs runtime.</p></article>
           <article class="flow-node amber"><small>BOOT</small><h3>Residência</h3><p>CD → Cart RAM / Work RAM; catálogos de textura prontos para upload.</p></article>
           <article class="flow-node green"><small>RUNTIME</small><h3>Janela circular</h3><p>20 slots persistentes acompanham o carro em qualquer direção.</p></article>
-          <article class="flow-node red"><small>FRAME</small><h3>SGL / VDP</h3><p>Master publica comandos; VDP1 desenha objetos e VDP2 compõe o fundo.</p></article>
+          <article class="flow-node red"><small>FRAME</small><h3>SGL / VDP</h3><p>A Slave faz física e NPCs. A Master publica comandos. VDP1 desenha os objetos e VDP2 compõe céu, mapa, velocímetro e telemetria.</p></article>
         </div>
         <div class="callout"><strong>Ideia central:</strong> o circuito inteiro não é mantido como uma grande esteira renderizada. O runtime conserva uma janela lógica perto do carro e recicla slots físicos. IDs de segmento mudam; buffers e capacidades permanecem.</div>
       </section>
@@ -725,16 +725,21 @@
           <table class="artifact-table">
             <thead><tr><th>Artefato</th><th>Função</th><th class="num">Tamanho atual</th></tr></thead>
             <tbody>
-              <tr><td><code>TRKRDR.BIN</code></td><td>Pack de geometria runtime high.</td><td class="num">1.202,9 KiB</td></tr>
-              <tr><td><code>TRKRDRL.BIN</code></td><td>Pack de geometria runtime low, usado por LOD1/LOD2.</td><td class="num">375,1 KiB</td></tr>
-              <tr><td><code>TBKLOD0.BIN</code></td><td>Banco base compartilhado de texturas próximas.</td><td class="num">285,7 KiB</td></tr>
+              <tr><td><code>TRKRDR.BIN</code></td><td>Pack de geometria runtime high.</td><td class="num">1.202,4 KiB</td></tr>
+              <tr><td><code>TRKRDRL.BIN</code></td><td>Pack low da janela. No perfil 0/20/0 é a geometria que a esteira desenha.</td><td class="num">397,7 KiB</td></tr>
+              <tr><td><code>TBKLOD0.BIN</code></td><td>Banco base compartilhado de texturas 64×64.</td><td class="num">334,7 KiB</td></tr>
               <tr><td><code>TBKLOD1.BIN</code></td><td>Overrides do LOD1; hoje contém apenas o cabeçalho, portanto aliasa a base.</td><td class="num">20 B</td></tr>
-              <tr><td><code>TBKLOD2.BIN</code></td><td>Banco distante, resolução 32×32.</td><td class="num">75,6 KiB</td></tr>
-              <tr><td><code>TCOL.BIN</code></td><td>Malha de colisão sem textura, derivada do LOD0.</td><td class="num">910,0 KiB</td></tr>
+              <tr><td><code>TBKLOD2.BIN</code></td><td>Banco distante, 32×32. O makefile atual deixa essa faixa em zero segmentos.</td><td class="num">88,7 KiB</td></tr>
+              <tr><td><code>TCOL.BIN</code></td><td>Malha de colisão sem textura, derivada do LOD0. Reside no cartucho.</td><td class="num">917,1 KiB</td></tr>
               <tr><td><code>FSMAP.BIN</code></td><td>Índice espacial/semântico de superfícies por face.</td><td class="num">201,6 KiB</td></tr>
               <tr><td><code>SCMAP.BIN</code></td><td>Mapa compacto de colisão/superfície por segmento.</td><td class="num">10,3 KiB</td></tr>
               <tr><td><code>TDIR.BIN</code></td><td>Tangente e confiança da direção da pista.</td><td class="num">2,3 KiB</td></tr>
               <tr><td><code>TLIT.BIN</code></td><td>Configuração compacta da iluminação do circuito.</td><td class="num">80 B</td></tr>
+              <tr><td><code>PATH.NYA</code></td><td>Três guias dos NPCs. Forçado na Low Work RAM.</td><td class="num">11,3 KiB</td></tr>
+              <tr><td><code>CAR1.NYA</code></td><td>Malha do carro. Sobe para o cartucho.</td><td class="num">48,2 KiB</td></tr>
+              <tr><td><code>ENGSD.WAV</code></td><td>Amostra do motor. O staging passa pela Low e o som fica na RAM do SCSP.</td><td class="num">172,3 KiB</td></tr>
+              <tr><td><code>SPDHUD.TGA</code></td><td>Velocímetro. A carga usa o cartucho e a arte fica na VDP2 NBG2.</td><td class="num">60,1 KiB</td></tr>
+              <tr><td><code>MPHUD.TGA</code></td><td>Minimapa. A carga usa o cartucho e a arte fica na VDP2 NBG1.</td><td class="num">60,1 KiB</td></tr>
             </tbody>
           </table>
         </div>
@@ -743,56 +748,58 @@
       <section class="section" id="boot">
         <div class="section-head">
           <h2>Boot e memória</h2>
-          <p>No Saturn, “carregado” não significa uma única coisa. O projeto separa dados imutáveis, buffers de trabalho, texturas do VDP1 e composição do VDP2. Essa separação impede que uma telemetria estável de VRAM seja confundida com pressão de Work RAM.</p>
+          <p>No Saturn, “carregado” não significa uma única coisa. High e Low são barramentos diferentes. O cartucho está no barramento A. VDP1, VDP2 e o som estão no barramento B. Duas SH-2 na mesma mesa ao mesmo tempo disputam o acesso.</p>
         </div>
         <div class="memory-map" aria-label="Mapa de memórias e responsabilidades">
-          <article class="memory-zone" style="--zone-color:var(--blue)"><h3>CD / ISO</h3><p>Fonte persistente dos packs e bancos gerados pelo build_all.</p></article>
-          <article class="memory-zone" style="--zone-color:var(--violet)"><h3>Cart RAM</h3><p>Grandes blobs imutáveis: packs visuais, mapas e colisão consultados sem clonagem integral.</p></article>
-          <article class="memory-zone" style="--zone-color:var(--green)"><h3>HWR / LWR</h3><p>Estado do jogo, janela, renderers persistentes, scratch e packets de coordenação.</p></article>
-          <article class="memory-zone" style="--zone-color:var(--amber)"><h3>VDP1</h3><p>Slots de textura e comandos para pista, carro e objetos poligonais.</p></article>
-          <article class="memory-zone" style="--zone-color:var(--cyan)"><h3>VDP2 / CRAM</h3><p>Plano de fundo, composição e bancos de paleta associados às texturas.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--blue)"><h3>CD / ISO</h3><p>Fonte dos packs. A corrida não lê o disco. O ISO deste link tem 20.193.280 bytes.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--violet)"><h3>Cartucho</h3><p>4 MiB. TCOL, TRKRDRL, TBKLOD0 e a malha do carro. A física da Slave lê o TCOL daqui.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--cyan)"><h3>High Work RAM</h3><p>1 MiB, 32 bits. <code>.text</code> 531 KiB, <code>.bss</code> 44 KiB, heap 94 KiB desde <code>0x060A8770</code>. WorkArea 237 KiB de 240 KiB. O <code>slSynch</code> lê esta mesa.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--green)"><h3>Low Work RAM</h3><p>1 MiB, 16 bits. Esteira, <code>PATH.NYA</code>, índice SDR de 16 KiB e o espelho de 174 bytes da tabela de km/h. Os NPCs leem daqui.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--amber)"><h3>VDP1</h3><p>Texturas e comandos de 32 bytes. Só a Master, dentro do <code>slSynch</code>. O teto da SGL continua 2200 vértices e 1700 polígonos.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--blue)"><h3>VDP2</h3><p>NBG0 céu, NBG1 mapa, NBG2 velocímetro, NBG3 telemetria. A arte do mapa e do velocímetro já está nesta VRAM.</p></article>
+          <article class="memory-zone" style="--zone-color:var(--red)"><h3>SCSP</h3><p>RAM de som, fora da disputa da Work RAM. <code>ENGSD</code> fica aqui. O pitch do motor continua na Master.</p></article>
         </div>
-        <div class="callout warning"><strong>Regra de ownership:</strong> uploads de textura, submissão final SGL/VDP e sincronização permanecem no Master SH-2. O Slave prepara simulação, listas ou ordenação quando isso não toca os drivers finais.</div>
+        <div class="callout warning"><strong>Quem escreve.</strong> Um <code>slSlaveFunc</code>: <code>CarPhysics::Step</code> e, no fim, os NPCs do trilho. Esteira, depth-sort, VDP1, VDP2 e SCSP ficam na Master. A imagem de <code>kSectionSpeeds</code> permanece no <code>.data</code>; a Slave lê a cópia da Low.</div>
       </section>
 
       <section class="section" id="frame">
         <div class="section-head">
           <h2>Um frame runtime</h2>
-          <p><code>GameLoopSystem::RunForever()</code> mantém a ordem do frame explícita. Jobs concluídos são consumidos sem bloqueio; a câmera usa a pose mais recente disponível; pista e carro são preparados antes do <code>Synchronize</code>.</p>
+          <p><code>GameLoopSystem::RunForever()</code> consome a pose do quadro anterior e dispara a Slave antes do desenho. O mesmo job faz a física e, no fim, os NPCs. Câmera, esteira e carros usam o que já foi publicado.</p>
         </div>
-        <div class="lane-map" role="img" aria-label="Linha do tempo simplificada do Master e Slave SH-2">
-          <div class="lane-header"><div class="lane-label">CPU</div><div>tempo →</div></div>
+        <div class="lane-map" role="img" aria-label="Linha do tempo do quadro da corrida rápida. As faixas estão alinhadas no tempo.">
+          <div class="lane-header"><div class="lane-label">CPU</div><div>tempo do quadro N →</div></div>
           <div class="lane">
-            <div class="lane-label">Master SH-2</div>
+            <div class="lane-label">Master</div>
             <div class="lane-track">
-              <div class="frame-block master">input</div>
-              <div class="frame-block master wide">gameplay</div>
-              <div class="frame-block master">camera</div>
-              <div class="frame-block master">HUD</div>
-              <div class="frame-block master xwide">track prepare + submit</div>
-              <div class="frame-block master wide">car</div>
-              <div class="frame-block memory">sync</div>
+              <div class="frame-block master" style="flex-grow:1">entrada</div>
+              <div class="frame-block master" style="flex-grow:1">despacho</div>
+              <div class="frame-block master" style="flex-grow:1">câmera</div>
+              <div class="frame-block master" style="flex-grow:4">esteira</div>
+              <div class="frame-block master" style="flex-grow:2.4">carros</div>
+              <div class="frame-block master" style="flex-grow:1">VDP2</div>
+              <div class="frame-block memory" style="flex-grow:4">slSynch</div>
             </div>
           </div>
           <div class="lane">
-            <div class="lane-label">Slave SH-2</div>
+            <div class="lane-label">Slave</div>
             <div class="lane-track">
-              <div class="frame-block slave wide">simulação / pose</div>
-              <div class="frame-block slave">consume</div>
-              <div class="frame-block slave xwide">producer / depth sort</div>
-              <div class="frame-block">livre</div>
+              <div class="frame-block gap" style="flex-grow:2" aria-hidden="true"></div>
+              <div class="frame-block slave" style="flex-grow:5">física · TCOL</div>
+              <div class="frame-block slave" style="flex-grow:7.4">NPCs · PATH</div>
             </div>
           </div>
           <div class="lane">
             <div class="lane-label">Vídeo</div>
             <div class="lane-track">
-              <div class="frame-block">frame N−1</div>
-              <div class="frame-block memory xwide">VDP1 lista N</div>
-              <div class="frame-block physics wide">VDP2 fundo</div>
-              <div class="frame-block memory">display</div>
+              <div class="frame-block" style="flex-grow:3">pose N−1</div>
+              <div class="frame-block memory" style="flex-grow:6.4">comandos VDP1</div>
+              <div class="frame-block physics" style="flex-grow:1">VDP2</div>
+              <div class="frame-block memory" style="flex-grow:4">display</div>
             </div>
           </div>
         </div>
+        <div class="callout"><strong>O que o vídeo 5 mediu.</strong> Com a pista na tela, <code>n</code> ficou em 3 ms e <code>s</code> ficou entre 25 e 33 ms, dentro de quadros de 33 a 49 ms. <code>d60</code> ficou em 100%. Na largada, com os NPCs parados, o quadro coube em 33,3 ms. A ida do índice SDR e do espelho de km/h para a Low ainda não foi refilmada.</div>
 
         <div class="split" style="margin-top:24px">
           <article class="panel"><h3>TrackSystem::BeginFrame</h3><p>Reseta contadores, calcula backlog entre início atual e alvo, e executa no máximo uma transição pesada da esteira: prefetch, prepare ou commit.</p></article>
@@ -820,19 +827,19 @@
             <div class="segment"><span class="rank">7</span><span>LOD1</span><span class="res">64</span></div>
             <div class="segment"><span class="rank">8</span><span>LOD1</span><span class="res">64</span></div>
             <div class="segment"><span class="rank">9</span><span>LOD1</span><span class="res">64</span></div>
-            <div class="segment lod2"><span class="rank">10</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">11</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">12</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">13</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">14</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">15</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">16</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">17</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">18</span><span>LOD2</span><span class="res">32</span></div>
-            <div class="segment lod2"><span class="rank">19</span><span>LOD2</span><span class="res">32</span></div>
+            <div class="segment"><span class="rank">10</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">11</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">12</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">13</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">14</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">15</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">16</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">17</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">18</span><span>LOD1</span><span class="res">64</span></div>
+            <div class="segment"><span class="rank">19</span><span>LOD1</span><span class="res">64</span></div>
           </div>
           <div class="car-anchor"><span>▲ carro / ranks próximos</span></div>
-          <p class="window-caption">Snapshot do makefile: <code>TRACK_LOD0_SEGMENTS=0</code>, <code>TRACK_LOD1_SEGMENTS=10</code>, <code>TRACK_LOD2_SEGMENTS=10</code>. Toda geometria visual usa hoje o pack low; a precisão física não depende disso.</p>
+          <p class="window-caption">Makefile atual: <code>TRACK_LOD0_SEGMENTS=0</code>, <code>TRACK_LOD1_SEGMENTS=20</code>, <code>TRACK_LOD2_SEGMENTS=0</code>. A janela visível inteira é LOD1, textura 64. O TCOL do cartucho guarda o detalhe do LOD0.</p>
         </div>
 
         <h3 style="margin:36px 0 14px">Slide em três fases</h3>
@@ -864,7 +871,7 @@
         <div class="callout"><strong>Por que o LOD2 parou de corromper:</strong> entre <code>b=1</code> e <code>x=1</code>, os IDs estavam apenas no back-buffer. Agora <code>ProtectStagedStreamingTextureSlots()</code> os inclui na liveness do frame e <code>IsTextureSlotPinnedByStagedStreaming()</code> bloqueia liberação emergencial. O commit nunca publica um slot já regravado.</div>
         <div class="split">
           <article class="panel"><h3>LOD0 + LOD1</h3><p>Usam a banda próxima de 64×64. O LOD1 consulta primeiro seus overrides; quando não existe override, aliasa a entrada do banco base LOD0.</p></article>
-          <article class="panel"><h3>LOD2</h3><p>Usa o banco de 32×32 para reduzir VDP1. A família é a mesma identidade lógica; somente a variante de apresentação muda.</p></article>
+          <article class="panel"><h3>LOD2</h3><p>O banco 32×32 existe no disco. O makefile atual deixa <code>TRACK_LOD2_SEGMENTS</code> em 0, então a janela de 20 não sobe essa faixa.</p></article>
         </div>
       </section>
 
@@ -885,17 +892,18 @@
       <section class="section" id="telemetria">
         <div class="section-head">
           <h2>Como ler a telemetria</h2>
-          <p>As linhas na tela respondem perguntas diferentes: saúde do frame, custo por fase, pressão de textura e contexto do último stall. Nenhum contador isolado prova falta de memória.</p>
+          <p>Com <code>PERFORMANCE_TELEMETRY_ONLY=1</code>, a tela mostra duas linhas a cada 60 quadros: <code>SL</code> na linha 15 e <code>FPS</code> na 16. As linhas M, P, V e L continuam no código e ficam de fora desse perfil.</p>
         </div>
         <div style="overflow-x:auto">
           <table class="telemetry-table">
             <thead><tr><th>Linha</th><th>Campos importantes</th><th>Interpretação</th></tr></thead>
             <tbody>
-              <tr><td><code>FPS</code></td><td><code>FPS</code>, <code>ms</code>, <code>vb</code>, <code>d30</code>, <code>d60</code></td><td>Tempo percebido e percentual de frames acima de 33/60 ms.</td></tr>
-              <tr><td><code>M</code></td><td>picos agregados do Master</td><td>Quanto input, gameplay, pista, carro, sync e overlay contribuíram na janela de amostragem.</td></tr>
-              <tr><td><code>P</code></td><td><code>ca</code>, <code>ts</code>, <code>td</code>, <code>te</code>, <code>tr</code></td><td>Subfases: carro, stream da pista, draw, end-frame e intervalo total da renderização de pista.</td></tr>
-              <tr><td><code>V</code></td><td><code>f</code>, <code>r</code>, <code>n</code>, <code>q</code>, <code>k</code></td><td>Uploads novos, reusos, ausência de slot reutilizável, tamanho do pool e memória VDP1 livre.</td></tr>
-              <tr><td><code>L</code></td><td><code>Lxx v e s x b p r</code></td><td>Última fase longa, VBlanks, contagem, segmento e contexto de commit/prepare/prefetch/reuso do mesmo frame.</td></tr>
+              <tr><td><code>SL</code></td><td><code>s</code>, <code>n</code></td><td>Pico, em 60 quadros, do job inteiro da Slave e só do passo dos NPCs. Os dois cabem em 99. <code>s</code> inclui a física.</td></tr>
+              <tr><td><code>FPS</code></td><td><code>FPS</code>, <code>ms</code>, <code>vb</code>, <code>d30</code>, <code>d60</code></td><td>Média da janela. <code>d30</code> é a fração mais lenta que 33,3 ms. <code>d60</code> é a fração mais lenta que 16,7 ms.</td></tr>
+              <tr><td><code>M</code></td><td>picos agregados do Master</td><td>Fora do perfil atual. Input, gameplay, pista, carro, sync e overlay na janela de amostragem.</td></tr>
+              <tr><td><code>P</code></td><td><code>ca</code>, <code>ts</code>, <code>td</code>, <code>te</code>, <code>tr</code></td><td>Fora do perfil atual. Carro, stream da pista, draw, fim de frame e o intervalo da pista.</td></tr>
+              <tr><td><code>V</code></td><td><code>f</code>, <code>r</code>, <code>n</code>, <code>q</code>, <code>k</code></td><td>Fora do perfil atual. Uploads novos, reuso, falta de slot, pool e VDP1 livre. O <code>n</code> desta linha não é o passo dos NPCs.</td></tr>
+              <tr><td><code>L</code></td><td><code>Lxx v e s x b p r</code></td><td>Fora do perfil atual. Última fase longa e o contexto de commit, prepare e prefetch.</td></tr>
             </tbody>
           </table>
         </div>
@@ -913,7 +921,7 @@
       <section class="section" id="invariantes">
         <div class="section-head">
           <h2>Invariantes do sistema</h2>
-          <p>Estes contratos preservam o comportamento que aparece no vídeo de 165 segundos: texturas estáveis, ausência de engasgos perceptíveis e FPS consistente durante a volta.</p>
+          <p>Estes contratos valem para a esteira e para a divisão das duas SH-2 na corrida rápida.</p>
         </div>
         <ul class="invariants">
           <li><strong>Janela nunca é apagada antes da substituição.</strong><br>O segmento vivo só muda no commit de um back-buffer válido.</li>
@@ -922,8 +930,9 @@
           <li><strong>LOD não troca apenas textura quando a face table muda.</strong><br>A transição de geometry tier é encaminhada para recuperação apropriada.</li>
           <li><strong>Direção é lógica, não apenas world heading.</strong><br>TDIR, progresso e histerese evitam interpretar uma curva fechada como retorno.</li>
           <li><strong>Colisão independe da janela visual.</strong><br>TCOL preserva o detalhe do LOD0 mesmo com <code>TRACK_LOD0_SEGMENTS=0</code>.</li>
-          <li><strong>Master mantém ownership dos drivers.</strong><br>Slave produz dados; Master conclui SGL, VDP e áudio.</li>
-          <li><strong>Memórias são medidas separadamente.</strong><br>Cart RAM, HWR/LWR, VDP1 e CRAM não são tratados como um único heap.</li>
+          <li><strong>Master mantém os drivers.</strong><br>Um <code>slSlaveFunc</code> faz a física e, no fim, os NPCs. Esteira, depth-sort, VDP e som ficam na Master.</li>
+          <li><strong>O despacho sai antes do desenho.</strong><br>Carros e câmera usam a pose publicada no quadro anterior. Os NPCs do trilho não chamam <code>CarPhysics::Step</code>.</li>
+          <li><strong>Memórias são medidas separadas.</strong><br>Cartucho, High, Low, VDP1, VDP2 e SCSP têm donos diferentes. Telemetria, mapa e velocímetro já estão na VDP2.</li>
         </ul>
 
         <h3 style="margin:42px 0 10px">Pontos de entrada no código</h3>
@@ -935,12 +944,15 @@
           <li><strong>Orquestração do frame</strong><code>src/game_loop_system.hpp</code></li>
           <li><strong>Estágios passivos</strong><code>src/track_pipeline_stages.cxx</code></li>
           <li><strong>Telemetria por fase</strong><code>src/frame_phase_telemetry.hpp</code></li>
+          <li><strong>Tabela de km/h</strong><code>src/auto_lap_speed_policy.hpp</code></li>
+          <li><strong>Mailbox dos NPCs</strong><code>src/fast_race_npc_pose.hpp</code></li>
+          <li><strong>Sequência das SH-2</strong><code>SH2_FLUXO_DADOS_E_SEQUENCIA.html</code></li>
           <li><strong>Testes da política</strong><code>tests/track_streaming_policy_tests.cpp</code></li>
         </ul>
       </section>
 
       <footer class="footer">
-        <span>Interlagos Racing · arquitetura observada no código em 09/10/2026</span>
+        <span>Interlagos Racing · código, mapa e cd/data consultados em 02/12/2026</span>
         <span>Documento estático · sem dependências externas · pronto para impressão</span>
       </footer>
     </main>

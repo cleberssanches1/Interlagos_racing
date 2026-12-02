@@ -80,11 +80,46 @@ static constexpr SectionSpeed kSectionSpeeds[] = {
     {254, 290, 335},
 };
 
+static_assert(sizeof(SectionSpeed) == 6u, "three int16 fields, no padding");
+
+// Null until the Master copies the table into Low Work RAM. Host tests and any
+// frame before that copy keep reading the image in High Work RAM.
+inline const SectionSpeed* gSectionSpeedRows = nullptr;
+inline uint16_t gSectionSpeedCount = 0;
+
+inline bool SectionSpeedsInLowWork()
+{
+    return gSectionSpeedRows != nullptr;
+}
+
+// rows must already be in Low Work RAM. The cache-through stores make the
+// pointer visible to the Slave without waiting for a later write-back.
+inline void BindLowWorkSectionSpeeds(const SectionSpeed* rows, uint16_t count)
+{
+    if (rows == nullptr || count == 0u) return;
+    gSectionSpeedRows = rows;
+    gSectionSpeedCount = count;
+    auto* rowSlot = reinterpret_cast<volatile uintptr_t*>(
+        reinterpret_cast<uintptr_t>(&gSectionSpeedRows) | 0x20000000u);
+    *rowSlot = reinterpret_cast<uintptr_t>(rows);
+    auto* countSlot = reinterpret_cast<volatile uint16_t*>(
+        reinterpret_cast<uintptr_t>(&gSectionSpeedCount) | 0x20000000u);
+    *countSlot = count;
+}
+
 inline int16_t SectionTargetKmh(int32_t segmentId)
 {
     if (segmentId <= 0) return 0;
-    for (const SectionSpeed& row : kSectionSpeeds)
+    const SectionSpeed* rows = gSectionSpeedRows;
+    uint16_t count = gSectionSpeedCount;
+    if (rows == nullptr)
     {
+        rows = kSectionSpeeds;
+        count = static_cast<uint16_t>(sizeof(kSectionSpeeds) / sizeof(kSectionSpeeds[0]));
+    }
+    for (uint16_t i = 0u; i < count; ++i)
+    {
+        const SectionSpeed& row = rows[i];
         if (segmentId < row.first) return 0;
         if (segmentId <= row.last) return row.kmh;
     }
