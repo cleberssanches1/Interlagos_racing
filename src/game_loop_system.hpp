@@ -479,6 +479,8 @@ private:
     }
     bool AutoLapTestEnabled() const { return HasStateFlag(kAutoLapTestEnabledBit); }
     bool AutoLapRailEnabled() const { return AutoLapTestEnabled() && context_.RailAutoLapEnabled(); }
+    // Armed PATH grid: rail auto lap, or the fast-race field. Physical Auto Lap is neither.
+    bool RailPoseLive() const { return AutoLapRailEnabled() || fastRaceGridLive_; }
     bool AutoLapPhysicsEnabled() const
     {
         return AutoLapTestEnabled() && !AutoLapRailEnabled() && (AUTO_LAP_PHYSICS_DRIVER != 0);
@@ -1050,7 +1052,7 @@ private:
     int32_t NpcStreamingSegmentId(size_t slot) const
     {
         if (slot >= AutoLapNpcRailPolicy::kNpcRailCount) return -1;
-        if (AutoLapRailEnabled() || fastRaceGridLive_)
+        if (RailPoseLive())
         {
             const auto& route = autoLapNpcRoutes_[slot];
             const size_t index = static_cast<size_t>(railNpcState_.index);
@@ -1062,14 +1064,14 @@ private:
 
     const SRL::Math::Types::Vector3D& NpcStreamingPosition(size_t slot) const
     {
-        return (AutoLapRailEnabled() || fastRaceGridLive_)
+        return RailPoseLive()
             ? autoLapNpcFollowers_[slot].pos
             : autoLapNpcDrivers_[slot].StreamingPosition(autoLapNpcFollowers_[slot]);
     }
 
     int16_t NpcStreamingYawDeg(size_t slot) const
     {
-        return (AutoLapRailEnabled() || fastRaceGridLive_)
+        return RailPoseLive()
             ? autoLapNpcFollowers_[slot].yawDeg
             : autoLapNpcDrivers_[slot].StreamingYawDeg(autoLapNpcFollowers_[slot]);
     }
@@ -1659,6 +1661,42 @@ private:
         }
     }
 
+    void CommitRailSample(AutoLapRailMotion::Pose& pose, SRL::Math::Types::Vector3D& position)
+    {
+        pose.yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
+            pose.tangentXRaw, pose.tangentZRaw, pose.yawDeg));
+        position = SRL::Math::Types::Vector3D(
+            SRL::Math::Types::Fxp::BuildRaw(pose.xRaw),
+            SRL::Math::Types::Fxp::BuildRaw(pose.yRaw),
+            SRL::Math::Types::Fxp::BuildRaw(pose.zRaw));
+    }
+
+#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
+    const NpcRailRoute& RailRouteForGridSlot(size_t slot) const
+    {
+        return AutoLapRailGrid::GuideLine(slot) == 0 ? autoLapNpcRoutes_[0] : railGridRoute2_;
+    }
+
+    void AssignRailLaneLines()
+    {
+        for (size_t slot = 0u; slot < railNpcLanes_.size(); ++slot)
+            railNpcLanes_[slot].line = static_cast<uint8_t>(AutoLapRailGrid::GuideLine(slot));
+    }
+
+    // Finds the segment and writes pose plus position. The caller decides
+    // whether a missing segment aborts the grid or skips the slot.
+    bool SampleRailGridSlot(const NpcRailRoute& route, int32_t segment, int32_t segmentCount,
+                            int32_t rideRaw, AutoLapRailMotion::State& motion,
+                            AutoLapRailMotion::Pose& pose, SRL::Math::Types::Vector3D& position)
+    {
+        if (!route.Built()) return false;
+        if (!AutoLapRailGrid::FindStart(route, segment, segmentCount, motion)) return false;
+        if (!AutoLapRailMotion::Sample(route, motion, rideRaw, pose)) return false;
+        CommitRailSample(pose, position);
+        return true;
+    }
+#endif
+
     bool InitializeRailAutoLapStart()
     {
         if (!ActiveCarSystem() || !context_.trackSystem || !context_.TrackSystemReady() ||
@@ -1692,8 +1730,7 @@ private:
             return false;
         railNpcState_ = {};
         railNpcTrafficLimitKmh_ = 335;
-        for (size_t slot = 0u; slot < railNpcLanes_.size(); ++slot)
-            railNpcLanes_[slot].line = static_cast<uint8_t>(AutoLapRailGrid::GuideLine(slot));
+        AssignRailLaneLines();
         const int32_t segmentCount = static_cast<int32_t>(context_.trackSystem->SegmentCount());
         if (!AutoLapRailGrid::FindStart(autoLapNpcRoutes_[0], AutoLapRailGrid::Segment(0u),
                                         segmentCount, railNpcState_))
@@ -1714,26 +1751,15 @@ private:
         AutoLapRailMotion::Pose firstNpc{};
         if (!AutoLapRailMotion::Sample(autoLapNpcRoutes_[0], railNpcState_, gridRideRaw, firstNpc))
             return false;
-        autoLapNpcFollowers_[0].pos = SRL::Math::Types::Vector3D(
-            SRL::Math::Types::Fxp::BuildRaw(firstNpc.xRaw),
-            SRL::Math::Types::Fxp::BuildRaw(firstNpc.yRaw),
-            SRL::Math::Types::Fxp::BuildRaw(firstNpc.zRaw));
-        autoLapNpcFollowers_[0].yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
-            firstNpc.tangentXRaw, firstNpc.tangentZRaw, firstNpc.yawDeg));
+        CommitRailSample(firstNpc, autoLapNpcFollowers_[0].pos);
+        autoLapNpcFollowers_[0].yawDeg = firstNpc.yawDeg;
         railGridActiveCount_ = 1u;
         for (size_t slot = 1u; slot < AutoLapRailGrid::kConfiguredNpcCount; ++slot)
         {
             auto& car = railGridNpcs_[slot - 1u];
-            const auto& route = AutoLapRailGrid::GuideLine(slot) == 0 ? autoLapNpcRoutes_[0] : railGridRoute2_;
-            if (!route.Built() || !AutoLapRailGrid::FindStart(route, AutoLapRailGrid::Segment(slot),
-                                                               segmentCount, car.motion)) continue;
-            if (!AutoLapRailMotion::Sample(route, car.motion, gridRideRaw, car.pose)) continue;
-            car.pose.yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
-                car.pose.tangentXRaw, car.pose.tangentZRaw, car.pose.yawDeg));
-            car.position = SRL::Math::Types::Vector3D(
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.xRaw),
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.yRaw),
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.zRaw));
+            if (!SampleRailGridSlot(RailRouteForGridSlot(slot), AutoLapRailGrid::Segment(slot),
+                                    segmentCount, gridRideRaw, car.motion, car.pose, car.position))
+                continue;
             car.active = true;
             ++railGridActiveCount_;
         }
@@ -1745,15 +1771,10 @@ private:
         const int32_t rideRaw = Game::CarPhysics::GetRideHeightOffset().RawValue();
         if (!AutoLapRailMotion::Sample(autoLapRoute_, railPlayerState_, rideRaw, pose))
             return false;
-        pose.yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
-            pose.tangentXRaw, pose.tangentZRaw, pose.yawDeg));
         autoLapRoute_.index = railPlayerState_.index;
         Game::GameplayFrameState frame{};
         frame.frameId = frameCounter_;
-        frame.carWorldPosition = SRL::Math::Types::Vector3D(
-            SRL::Math::Types::Fxp::BuildRaw(pose.xRaw),
-            SRL::Math::Types::Fxp::BuildRaw(pose.yRaw),
-            SRL::Math::Types::Fxp::BuildRaw(pose.zRaw));
+        CommitRailSample(pose, frame.carWorldPosition);
         frame.carYawDeg = pose.yawDeg;
         frame.activeSegmentId = pose.segmentId;
         frame.debugGroundSupport = 1u;
@@ -2012,8 +2033,7 @@ private:
         railNpcLanes_ = {};
         railGridActiveCount_ = 0u;
         railNpcTrafficLimitKmh_ = 335;
-        for (size_t slot = 0u; slot < railNpcLanes_.size(); ++slot)
-            railNpcLanes_[slot].line = static_cast<uint8_t>(FastRacePolicy::GuideLine(slot));
+        AssignRailLaneLines();
         const int32_t segmentCount = static_cast<int32_t>(context_.trackSystem->SegmentCount());
         const int32_t startSegment = static_cast<int32_t>(context_.timeAttackStartSegment);
         const int32_t gridRideRaw = Game::CarPhysics::GetRideHeightOffset().RawValue();
@@ -2024,12 +2044,7 @@ private:
             AutoLapRailMotion::Sample(autoLapNpcRoutes_[0], railNpcState_, gridRideRaw, firstNpc) &&
             NpcRailFollower::Bind(autoLapNpcFollowers_[0], autoLapNpcRoutes_[0], railNpcState_.index, 1))
         {
-            firstNpc.yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
-                firstNpc.tangentXRaw, firstNpc.tangentZRaw, firstNpc.yawDeg));
-            autoLapNpcFollowers_[0].pos = SRL::Math::Types::Vector3D(
-                SRL::Math::Types::Fxp::BuildRaw(firstNpc.xRaw),
-                SRL::Math::Types::Fxp::BuildRaw(firstNpc.yRaw),
-                SRL::Math::Types::Fxp::BuildRaw(firstNpc.zRaw));
+            CommitRailSample(firstNpc, autoLapNpcFollowers_[0].pos);
             autoLapNpcFollowers_[0].yawDeg = firstNpc.yawDeg;
             if (firstNpc.segmentId > 0) railGridActiveCount_ = 1u;
             else NpcRailFollower::Reset(autoLapNpcFollowers_[0]);
@@ -2037,16 +2052,9 @@ private:
         for (size_t slot = 1u; slot < AutoLapRailGrid::kConfiguredNpcCount; ++slot)
         {
             auto& car = railGridNpcs_[slot - 1u];
-            const auto& route = FastRacePolicy::GuideLine(slot) == 0 ? autoLapNpcRoutes_[0] : railGridRoute2_;
             const int32_t segment = FastRacePolicy::GridSegment(startSegment, segmentCount, slot);
-            if (!route.Built() || !AutoLapRailGrid::FindStart(route, segment, segmentCount, car.motion)) continue;
-            if (!AutoLapRailMotion::Sample(route, car.motion, gridRideRaw, car.pose)) continue;
-            car.pose.yawDeg = static_cast<int16_t>(RailYawFromDeltaRaw(
-                car.pose.tangentXRaw, car.pose.tangentZRaw, car.pose.yawDeg));
-            car.position = SRL::Math::Types::Vector3D(
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.xRaw),
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.yRaw),
-                SRL::Math::Types::Fxp::BuildRaw(car.pose.zRaw));
+            if (!SampleRailGridSlot(RailRouteForGridSlot(slot), segment, segmentCount, gridRideRaw,
+                                    car.motion, car.pose, car.position)) continue;
             if (car.pose.segmentId <= 0) continue;
             car.active = true;
             ++railGridActiveCount_;
@@ -3580,7 +3588,7 @@ private:
     {
         const int32_t count = context_.trackSystem
             ? static_cast<int32_t>(context_.trackSystem->SegmentCount()) : 0;
-        const int32_t lod = (AutoLapRailEnabled() || fastRaceGridLive_)
+        const int32_t lod = RailPoseLive()
             ? CarLodPolicy::SelectRailOther(focusSegment, otherSegment, count)
             : CarLodPolicy::Select(focusSegment, otherSegment, count);
         if (lod == 3 && context_.carLod3Renderer) return context_.carLod3Renderer;
@@ -3588,86 +3596,6 @@ private:
         return nullptr;
     }
 #endif
-
-    bool EnsureNpcCarRenderers()
-    {
-        // mesh1 reuses the player MeshRenderer — no dedicated NPC clones.
-        return false;
-    }
-
-    // World PATH separation at the player's Auto Lap index: side[i] - mid[i].
-    bool ResolveNpcLiveLateralRaw(size_t slot, int32_t& outDx, int32_t& outDz) const
-    {
-        outDx = 0;
-        outDz = 0;
-#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        if (slot >= AutoLapNpcRailPolicy::kNpcRailCount) return false;
-        if (!autoLapNpcRoutes_[slot].Built() ||
-            autoLapNpcRoutes_[slot].centers.empty() ||
-            autoLapRoute_.centers.empty())
-        {
-            return false;
-        }
-        const size_t sideCount = autoLapNpcRoutes_[slot].centers.size();
-        const size_t midCount = autoLapRoute_.centers.size();
-        const size_t midIndex =
-            static_cast<size_t>(autoLapRoute_.index) % midCount;
-        const size_t sideIndex = (sideCount == midCount)
-            ? midIndex
-            : ((midIndex * sideCount) / midCount);
-        const auto& sidePt = autoLapNpcRoutes_[slot].centers[sideIndex];
-        const auto& midPt = autoLapRoute_.centers[midIndex];
-        outDx = sidePt.X.RawValue() - midPt.X.RawValue();
-        outDz = sidePt.Z.RawValue() - midPt.Z.RawValue();
-        return (outDx != 0 || outDz != 0);
-#else
-        (void)slot;
-        return false;
-#endif
-    }
-
-    // Project PATH (side-mid) onto the car's right axis (shadow-frame convention).
-    // mesh4 applied world dx/dz directly → after ~180° turns the NPC looked like
-    // it swapped rails relative to the nose. Local projection keeps one side.
-    bool ResolveNpcCarFrameLateralRaw(size_t slot,
-                                      int32_t yawDeg,
-                                      int32_t& outDx,
-                                      int32_t& outDz) const
-    {
-        outDx = 0;
-        outDz = 0;
-#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        int32_t worldDx = 0;
-        int32_t worldDz = 0;
-        if (!ResolveNpcLiveLateralRaw(slot, worldDx, worldDz))
-        {
-            worldDx = 72 << 16;
-            worldDz = -(76 << 16);
-        }
-
-        using SRL::Math::Types::Angle;
-        using SRL::Math::Types::Fxp;
-        const Angle yaw = Angle::FromDegrees(Fxp::BuildRaw(yawDeg << 16));
-        const Fxp sinYaw = SRL::Math::Trigonometry::Sin(yaw);
-        const Fxp cosYaw = SRL::Math::Trigonometry::Cos(yaw);
-        // Same basis as car shadow: right = (cos, sin).
-        const Fxp rightX = cosYaw;
-        const Fxp rightZ = sinYaw;
-
-        const int64_t dot64 =
-            (static_cast<int64_t>(worldDx) * static_cast<int64_t>(rightX.RawValue())) +
-            (static_cast<int64_t>(worldDz) * static_cast<int64_t>(rightZ.RawValue()));
-        const Fxp lat = Fxp::BuildRaw(static_cast<int32_t>(dot64 >> 16));
-
-        outDx = (rightX * lat).RawValue();
-        outDz = (rightZ * lat).RawValue();
-        return (outDx != 0 || outDz != 0);
-#else
-        (void)slot;
-        (void)yawDeg;
-        return false;
-#endif
-    }
 
     SRL::Math::Types::Vector3D ResolveNpcCarDrawPosition(size_t slot)
     {
@@ -3685,7 +3613,6 @@ private:
 #endif
     }
 
-    // Live pose in car frame: player + project(side-mid → right); yaw = car 1.
     void PrepareNpcDrawPoses()
     {
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
@@ -3821,7 +3748,7 @@ private:
         if (!(cameraNpcFocus_ && slot == 0u && NpcFocusTargetValid() &&
               (!AutoLapRailEnabled() || railCameraNpcIndex_ == 0u)))
         {
-            const bool railPose = AutoLapRailEnabled() || fastRaceGridLive_;
+            const bool railPose = RailPoseLive();
             const int32_t npcSegmentId = railPose
                 ? NpcStreamingSegmentId(slot)
                 : (autoLapNpcDrivers_[slot].Frame().debugGroundSupport != 0u
@@ -3843,7 +3770,7 @@ private:
             SRL::Math::Types::Angle::FromDegrees(
                 SRL::Math::Types::Fxp::BuildRaw(
                     static_cast<int32_t>(npcDrawYawDeg_[slot]) << 16));
-        if ((AutoLapRailEnabled() || fastRaceGridLive_) && renderer == car.Renderer())
+        if (RailPoseLive() && renderer == car.Renderer())
             car.ApplyNpcWheelSteering(railNpcSteering_);
         ProfiledNpcRender(*renderer, npcDrawPos_[slot], yaw);
         const uint32_t faces = renderer->LastRenderFaceCount();
@@ -3867,7 +3794,7 @@ private:
         uint8_t drawn = 0u;
         for (size_t slot = 0; slot < AutoLapNpcRailPolicy::kNpcRailCount; ++slot)
             npcReuseFaces_[slot] = 0u;
-        if (!AutoLapRailEnabled() && !fastRaceGridLive_)
+        if (!RailPoseLive())
         {
             for (size_t slot = 0; slot < AutoLapNpcRailPolicy::kNpcRailCount; ++slot)
                 drawn = static_cast<uint8_t>(drawn + RenderNpcSlotWithPlayerRenderer(car, slot));
@@ -3959,20 +3886,13 @@ private:
 #endif
     }
 
-    uint8_t EnqueueNpcCars(RenderPipeline& pipeline)
-    {
-        // mesh1 draws via RenderNpcWithPlayerRenderer after Flush (no Enqueue).
-        (void)pipeline;
-        return 0u;
-    }
-
     // Printed after PresentPeriodicFrameStats so VDP1/DRV/FPS lines do not win.
     void PrintNpcDiagHud()
     {
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
         const unsigned act0 = autoLapNpcFollowers_[0].Active() ? 1u : 0u;
         const unsigned v0 = npcDrawValid_[0] ? 1u : 0u;
-        if (AutoLapRailEnabled() || fastRaceGridLive_)
+        if (RailPoseLive())
             SRL::Debug::Print(0, 1, "GRID ativos:%u visiveis:%u     ",
                 static_cast<unsigned>(railGridActiveCount_),
                 static_cast<unsigned>(railGridDrawnCount_));
@@ -4034,7 +3954,7 @@ private:
     void UpdateNpcMinimapMarkers()
     {
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        const bool railPose = AutoLapRailEnabled() || fastRaceGridLive_;
+        const bool railPose = RailPoseLive();
         if ((!AutoLapPhysicsEnabled() && !railPose) || !npcRailsArmed_) return;
         for (size_t slot = 0u; slot < AutoLapNpcRailPolicy::kNpcRailCount; ++slot)
         {
@@ -6090,7 +6010,7 @@ private:
     void TickAutoLapNpcRails()
     {
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        if (AutoLapRailEnabled() || fastRaceGridLive_) return;
+        if (RailPoseLive()) return;
         if (!AutoLapPhysicsEnabled())
         {
             if (npcRailsArmed_ || autoLapNpcRailReadyCount_ != 0u)

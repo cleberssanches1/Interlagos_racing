@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "auto_lap_rail_grid.hpp"
 #include "time_attack_session.hpp"
 
 // Host-testable rules for the fast race. The player stays on CarPhysics.
@@ -27,8 +28,8 @@ inline int32_t GridSegment(int32_t startSegment, int32_t segmentCount, size_t sl
     return id;
 }
 
-// Same side guides as the rail grid: even slots on guide 0, odd slots on guide 2.
-constexpr int32_t GuideLine(size_t slot) { return (slot & 1u) ? 2 : 0; }
+// Even slots on guide 0, odd slots on guide 2. One definition for both modes.
+constexpr int32_t GuideLine(size_t slot) { return AutoLapRailGrid::GuideLine(slot); }
 
 // Hold the field during the start lights and after the clock stops.
 // The out lap is already moving traffic in the time-attack session.

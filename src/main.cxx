@@ -67,6 +67,25 @@ constexpr bool kVerboseFrameLogs = false;
 static_assert(TIME_ATTACK_LAPS >= 1 && TIME_ATTACK_LAPS <= TimeAttack::kMaxLaps,
               "TIME_ATTACK_LAPS must be in 1..12");
 static uint32_t g_timeAttackRecordCourseTicks = 0u; // RAM only; no backup write yet.
+
+static void ApplySelectedMode(GameLoopSystem::Context& loopContext,
+                              const GameMenu::Selection& selection,
+                              bool trackSystemReady,
+                              MeshRenderer* lod2,
+                              MeshRenderer* lod3)
+{
+    loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
+    loopContext.SetFastRaceEnabled(GameMenu::StartsFastRace(selection.mode->id));
+    loopContext.carLod2Renderer = lod2;
+    loopContext.carLod3Renderer = lod3;
+    if (GameMenu::UsesTimeAttackSession(selection.mode->id))
+    {
+        loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
+        loopContext.timeAttackStartSegment = selection.track->startLineSegmentId;
+        loopContext.timeAttackRecordCourseTicks = &g_timeAttackRecordCourseTicks;
+        loopContext.SetTimeAttackEnabled(trackSystemReady);
+    }
+}
 constexpr bool kPhysicsPocMode = (PHYSICS_POC_MODE != 0);
 constexpr bool kEnableSpeedometerHud = (SPEEDOMETER_HUD != 0);
 constexpr bool kEnableMinimapHud = (MINIMAP_HUD != 0);
@@ -1494,17 +1513,8 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
                                                                static_cast<Game::ICarPhysics*>(&carPhysics),
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
-    loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
-    loopContext.SetFastRaceEnabled(GameMenu::StartsFastRace(selection.mode->id));
-    loopContext.carLod2Renderer = carLods.renderer2.get();
-    loopContext.carLod3Renderer = carLods.renderer3.get();
-    if (GameMenu::UsesTimeAttackSession(selection.mode->id))
-    {
-        loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
-        loopContext.timeAttackStartSegment = selection.track->startLineSegmentId;
-        loopContext.timeAttackRecordCourseTicks = &g_timeAttackRecordCourseTicks;
-        loopContext.SetTimeAttackEnabled(trackSystemReady);
-    }
+    ApplySelectedMode(loopContext, selection, trackSystemReady,
+                      carLods.renderer2.get(), carLods.renderer3.get());
     MLOG(1, 7, "POC SH2 trk:%u sim:%u lock:%u cpr:%u",
          static_cast<unsigned>(kPocEnableTrackSlave ? 1u : 0u),
          static_cast<unsigned>(kPocEnableSlaveSimulation ? 1u : 0u),
@@ -1918,17 +1928,8 @@ int GameApp::Run()
                                                                static_cast<Game::ICarPhysics*>(&carPhysics),
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
-    loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
-    loopContext.SetFastRaceEnabled(GameMenu::StartsFastRace(selection.mode->id));
-    loopContext.carLod2Renderer = carLods.renderer2.get();
-    loopContext.carLod3Renderer = carLods.renderer3.get();
-    if (GameMenu::UsesTimeAttackSession(selection.mode->id))
-    {
-        loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
-        loopContext.timeAttackStartSegment = selection.track->startLineSegmentId;
-        loopContext.timeAttackRecordCourseTicks = &g_timeAttackRecordCourseTicks;
-        loopContext.SetTimeAttackEnabled(trackSystemReady);
-    }
+    ApplySelectedMode(loopContext, selection, trackSystemReady,
+                      carLods.renderer2.get(), carLods.renderer3.get());
 
     GameLoopSystem gameLoop(loopContext);
     AppState::Set(AppState::Stage::LoopStart, 0);
