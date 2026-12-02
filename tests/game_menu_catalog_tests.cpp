@@ -18,6 +18,19 @@ int main()
     assert(StartsAutoLap(Mode::AutoLapRails));
     assert(StartsRailAutoLap(Mode::AutoLapRails));
     assert(!StartsRailAutoLap(Mode::AutoLap));
+    assert(!StartsRailAutoLap(Mode::Race));
+    assert(!StartsAutoLap(Mode::Race));
+    assert(StartsFastRace(Mode::Race));
+    assert(!StartsFastRace(Mode::TimeAttack));
+    assert(UsesTimeAttackSession(Mode::TimeAttack));
+    assert(UsesTimeAttackSession(Mode::Race));
+    assert(!UsesTimeAttackSession(Mode::AutoLapRails));
+    assert(AllowsAutoLapInputToggle(Mode::FreeDrive));
+    assert(AllowsAutoLapInputToggle(Mode::AutoLap));
+    assert(!AllowsAutoLapInputToggle(Mode::TimeAttack));
+    assert(!AllowsAutoLapInputToggle(Mode::AutoLapRails));
+    assert(!AllowsAutoLapInputToggle(Mode::Race));
+    assert(kModes[4].available);
     assert(ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, false));
     assert(!ShouldReleaseCarPreview(MenuScreen::Car, MenuScreen::Track, 0u, 0u));
     assert(!ShouldOpenCarPreview(MenuScreen::Track, MenuScreen::Car, 0u, 0u, true));
@@ -29,7 +42,11 @@ int main()
     assert(Apply(state, Input::Next) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::AutoLapRails);
     assert(Apply(state, Input::Next) == Action::Redraw);
-    assert(Selected(state).mode->id == Mode::FreeDrive); // Race is skipped.
+    assert(Selected(state).mode->id == Mode::Race);
+    assert(Apply(state, Input::Next) == Action::Redraw);
+    assert(Selected(state).mode->id == Mode::FreeDrive);
+    assert(Apply(state, Input::Previous) == Action::Redraw);
+    assert(Selected(state).mode->id == Mode::Race);
     assert(Apply(state, Input::Previous) == Action::Redraw);
     assert(Selected(state).mode->id == Mode::AutoLapRails);
     assert(Apply(state, Input::Previous) == Action::Redraw);

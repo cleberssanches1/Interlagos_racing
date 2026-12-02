@@ -83,7 +83,7 @@ inline constexpr ModeEntry kModes[] = {
     {Mode::TimeAttack, "TIME ATTACK", true},
     {Mode::AutoLap, "AUTO LAP", true},
     {Mode::AutoLapRails, "AUTO LAP TRILHOS", true},
-    {Mode::Race, "CORRIDA", false}
+    {Mode::Race, "CORRIDA RAPIDA", true}
 };
 inline constexpr TrackEntry kTracks[] = {
     {1u, "INTERLAGOS", "interlagos", 13u, true}
@@ -101,6 +101,15 @@ constexpr bool StartsAutoLap(Mode mode)
     return mode == Mode::AutoLap || mode == Mode::AutoLapRails;
 }
 constexpr bool StartsRailAutoLap(Mode mode) { return mode == Mode::AutoLapRails; }
+constexpr bool StartsFastRace(Mode mode) { return mode == Mode::Race; }
+constexpr bool UsesTimeAttackSession(Mode mode)
+{
+    return mode == Mode::TimeAttack || mode == Mode::Race;
+}
+constexpr bool AllowsAutoLapInputToggle(Mode mode)
+{
+    return mode != Mode::TimeAttack && mode != Mode::AutoLapRails && mode != Mode::Race;
+}
 
 // Keep a loaded preview while navigating between menu pages. Only a different
 // car invalidates its model and VDP1 texture tail.

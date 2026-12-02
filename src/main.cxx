@@ -1495,9 +1495,10 @@ static int RunPhysicsPocMode(const GameMenu::Selection& selection)
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
     loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
+    loopContext.SetFastRaceEnabled(GameMenu::StartsFastRace(selection.mode->id));
     loopContext.carLod2Renderer = carLods.renderer2.get();
     loopContext.carLod3Renderer = carLods.renderer3.get();
-    if (selection.mode->id == GameMenu::Mode::TimeAttack)
+    if (GameMenu::UsesTimeAttackSession(selection.mode->id))
     {
         loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
         loopContext.timeAttackStartSegment = selection.track->startLineSegmentId;
@@ -1912,16 +1913,16 @@ int GameApp::Run()
                                                                hudSystem,
                                                                enableRuntimeSimulation,
                                                                GameMenu::StartsAutoLap(selection.mode->id),
-                                                               selection.mode->id != GameMenu::Mode::TimeAttack &&
-                                                                   selection.mode->id != GameMenu::Mode::AutoLapRails,
+                                                               GameMenu::AllowsAutoLapInputToggle(selection.mode->id),
                                                                static_cast<Game::ITrackCollisionQuery*>(&trackCollision),
                                                                static_cast<Game::ICarPhysics*>(&carPhysics),
                                                                static_cast<Game::IGameplayTick*>(&gameplayTick),
                                                                static_cast<Game::IAudioEvents*>(&audioEvents));
     loopContext.SetRailAutoLapEnabled(GameMenu::StartsRailAutoLap(selection.mode->id));
+    loopContext.SetFastRaceEnabled(GameMenu::StartsFastRace(selection.mode->id));
     loopContext.carLod2Renderer = carLods.renderer2.get();
     loopContext.carLod3Renderer = carLods.renderer3.get();
-    if (selection.mode->id == GameMenu::Mode::TimeAttack)
+    if (GameMenu::UsesTimeAttackSession(selection.mode->id))
     {
         loopContext.timeAttackLaps = TIME_ATTACK_LAPS;
         loopContext.timeAttackStartSegment = selection.track->startLineSegmentId;
