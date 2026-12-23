@@ -264,4 +264,32 @@ inline Response ResolveSwept(const Pose& playerPrev, const Pose& playerNow,
     impact.npcImpactZRaw = npcImpact.zRaw;
     return impact;
 }
+
+// Fast race keeps the NPC on its PATH sample. The player takes the impact
+// point plus the player push. The NPC push is an offset from the rail point,
+// not a new rail position.
+inline void FastRaceBodies(const Response& response,
+                           int32_t playerX, int32_t playerZ,
+                           int32_t npcRailX, int32_t npcRailZ,
+                           int32_t& outPlayerX, int32_t& outPlayerZ,
+                           int32_t& outNpcOffsetX, int32_t& outNpcOffsetZ)
+{
+    outPlayerX = playerX;
+    outPlayerZ = playerZ;
+    outNpcOffsetX = 0;
+    outNpcOffsetZ = 0;
+    if (!response.contact) return;
+    if (response.swept)
+    {
+        outPlayerX = response.playerImpactXRaw + response.playerPushXRaw;
+        outPlayerZ = response.playerImpactZRaw + response.playerPushZRaw;
+        outNpcOffsetX = response.npcImpactXRaw - npcRailX + response.npcPushXRaw;
+        outNpcOffsetZ = response.npcImpactZRaw - npcRailZ + response.npcPushZRaw;
+        return;
+    }
+    outPlayerX = playerX + response.playerPushXRaw;
+    outPlayerZ = playerZ + response.playerPushZRaw;
+    outNpcOffsetX = response.npcPushXRaw;
+    outNpcOffsetZ = response.npcPushZRaw;
+}
 } // namespace AutoLapCarContactPolicy

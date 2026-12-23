@@ -92,6 +92,17 @@ int main()
     assert(tunneled.contact && tunneled.swept);
     assert(tunneled.playerImpactZRaw > Unit(-220));
     assert(tunneled.playerKickZRaw > 0);
+    int32_t separatedX = 0, separatedZ = 0, npcOffsetX = 0, npcOffsetZ = 0;
+    const int32_t npcRailX = Unit(0);
+    const int32_t npcRailZ = Unit(-90);
+    AutoLapCarContactPolicy::FastRaceBodies(
+        tunneled, Unit(0), Unit(-220), npcRailX, npcRailZ,
+        separatedX, separatedZ, npcOffsetX, npcOffsetZ);
+    assert(separatedX == tunneled.playerImpactXRaw + tunneled.playerPushXRaw);
+    assert(separatedZ == tunneled.playerImpactZRaw + tunneled.playerPushZRaw);
+    assert(separatedZ != Unit(-220));
+    assert(npcOffsetX == tunneled.npcImpactXRaw - npcRailX + tunneled.npcPushXRaw);
+    assert(npcOffsetZ == tunneled.npcImpactZRaw - npcRailZ + tunneled.npcPushZRaw);
     const auto noCross = AutoLapCarContactPolicy::ResolveSwept(
         PoseAt(90, 0), PoseAt(90, -220),
         PoseAt(0, -90), PoseAt(0, -90), true);

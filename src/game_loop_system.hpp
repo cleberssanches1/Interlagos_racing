@@ -1635,16 +1635,18 @@ private:
             *slot = *Game::Sh2CacheThrough(slot);
         }
         simState_.slaveLastJobTicksThisFrame = simulationTask_.LastTicks();
-#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        ApplyPublishedNpcMailbox();
-#endif
         const SimulationPayload& authoritativeOutput =
             GameLoopRuntime::CommitCompletedSimulationReuseAuthoritativeOutput(
                 simState_,
                 simulationReuseState_);
-        ApplyResolvedFrameState(authoritativeOutput.frameState,
-                                authoritativeOutput.frameState.carWorldPosition,
-                                authoritativeOutput.frameState.carYawDeg);
+        Game::GameplayFrameState resolved = authoritativeOutput.frameState;
+#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
+        if (ApplyPublishedNpcMailbox())
+            ResolveFastRaceCarContact(resolved);
+        simState_.output[simState_.completedIdx].frameState.carWorldPosition =
+            resolved.carWorldPosition;
+#endif
+        ApplyResolvedFrameState(resolved, resolved.carWorldPosition, resolved.carYawDeg);
         return true;
     }
 
@@ -1668,6 +1670,8 @@ private:
                         completionPacket,
                         simulationReuseState_))
             {
+                // The drain path already separated this result. Replaying the
+                // raw payload here would put the player back inside the NPC.
                 ApplyResolvedFrameState(authoritativeOutput->frameState,
                                         authoritativeOutput->frameState.carWorldPosition,
                                         authoritativeOutput->frameState.carYawDeg);
@@ -2043,6 +2047,10 @@ private:
         fastRaceGridLive_ = false;
         fastRaceUsesPublishedPoses_ = false;
         npcWorkVisibleToSlave_ = false;
+        fastRaceContactPrevValid_ = false;
+        fastRaceContactCooldown_ = 0u;
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+            fastRaceNpcContact_[slot] = {};
         if (!ActiveCarSystem() || !context_.trackSystem || !context_.TrackSystemReady() ||
             !EnsureAutoLapRouteReady(context_, context_.carWorldPosition)) return false;
         if constexpr (AutoLapRailGrid::kConfiguredNpcCount == 0u) return false;
@@ -2218,13 +2226,13 @@ private:
 #endif
     }
 
-    void ApplyPublishedNpcMailbox()
+    bool ApplyPublishedNpcMailbox()
     {
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-        if (!fastRaceUsesPublishedPoses_) return;
+        if (!fastRaceUsesPublishedPoses_) return false;
         auto* box = Game::Sh2CacheThrough(&npcMailbox_);
         const uint32_t serial = *reinterpret_cast<volatile uint32_t*>(&box->serial);
-        if (!FastRaceNpcPose::ShouldApply(npcPoseSerialConsumed_, serial)) return;
+        if (!FastRaceNpcPose::ShouldApply(npcPoseSerialConsumed_, serial)) return false;
         for (size_t i = 0u; i < FastRaceNpcPose::kCount; ++i)
         {
             const auto& src = box->cars[i];
@@ -2238,10 +2246,13 @@ private:
             dst.steering = src.steering;
             dst.active = src.active != 0u;
         }
-        if (*reinterpret_cast<volatile uint32_t*>(&box->serial) != serial) return;
+        if (*reinterpret_cast<volatile uint32_t*>(&box->serial) != serial) return false;
         npcPoseSerialConsumed_ = serial;
         if (box->npcTicks > recycleHud_.npcStepTicks)
             recycleHud_.npcStepTicks = box->npcTicks;
+        return true;
+#else
+        return false;
 #endif
     }
 
@@ -2999,12 +3010,13 @@ private:
                     frameState.activeSegmentId = railSeg;
             }
 #if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
-            if (AutoLapPhysicsEnabled())
+            if (AutoLapPhysicsEnabled() || fastRaceGridLive_)
             {
                 frameState.autoLapContactKickXRaw = pendingCarContactKickXRaw_;
                 frameState.autoLapContactKickZRaw = pendingCarContactKickZRaw_;
-                RecoverStalledAutoLapCar(frameState, car->RuntimeDebug().speedKmh);
             }
+            if (AutoLapPhysicsEnabled())
+                RecoverStalledAutoLapCar(frameState, car->RuntimeDebug().speedKmh);
 #endif
         }
         else
@@ -3192,7 +3204,8 @@ private:
             StoreNpcStepInput(frameState.carWorldPosition, frameState.carSpeedKmh,
                               static_cast<uint8_t>(timeAttack_.CurrentPhase()));
             StepFastRaceNpcsOnSlave();
-            ApplyPublishedNpcMailbox();
+            if (ApplyPublishedNpcMailbox())
+                ResolveFastRaceCarContact(frameState);
             npcWorkVisibleToSlave_ = false;
         }
 #endif
@@ -6167,6 +6180,10 @@ private:
         npcContactCooldown_ = 0u;
         pendingCarContactKickXRaw_ = 0;
         pendingCarContactKickZRaw_ = 0;
+        fastRaceContactPrevValid_ = false;
+        fastRaceContactCooldown_ = 0u;
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+            fastRaceNpcContact_[slot] = {};
         playerTrafficState_ = {};
         playerPassState_ = {};
         playerStallState_ = {};
@@ -6495,6 +6512,123 @@ private:
                 static_cast<unsigned>(autoLapNpcDrivers_[0].RecoveryCount()));
         }
 #endif
+#endif
+    }
+
+    void ResolveFastRaceCarContact(Game::GameplayFrameState& frameState)
+    {
+#if AUTO_LAP_NPC_RAILS && !AUTO_LAP_NPC_SLIM
+        if (!fastRaceGridLive_ || railActive_) return;
+
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+            AutoLapRailContact::Advance(fastRaceNpcContact_[slot]);
+
+        const auto makePose = [](int32_t x, int32_t z, int32_t yaw) {
+            const auto angle = SRL::Math::Types::Angle::FromDegrees(
+                SRL::Math::Types::Fxp::BuildRaw(yaw << 16));
+            AutoLapCarContactPolicy::Pose pose{};
+            pose.xRaw = x;
+            pose.zRaw = z;
+            pose.forwardXRaw = SRL::Math::Trigonometry::Sin(angle).RawValue();
+            pose.forwardZRaw = -SRL::Math::Trigonometry::Cos(angle).RawValue();
+            return pose;
+        };
+
+        int32_t playerX = frameState.carWorldPosition.X.RawValue();
+        int32_t playerZ = frameState.carWorldPosition.Z.RawValue();
+        const int32_t playerY = frameState.carWorldPosition.Y.RawValue();
+        int32_t railX[FastRaceNpcPose::kCount];
+        int32_t railZ[FastRaceNpcPose::kCount];
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+        {
+            railX[slot] = fastRacePublished_[slot].position.X.RawValue();
+            railZ[slot] = fastRacePublished_[slot].position.Z.RawValue();
+        }
+
+        if (!fastRaceContactPrevValid_)
+        {
+            fastRacePrevPlayerX_ = playerX;
+            fastRacePrevPlayerZ_ = playerZ;
+            for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+            {
+                fastRacePrevNpcX_[slot] = railX[slot];
+                fastRacePrevNpcZ_[slot] = railZ[slot];
+                if (!fastRacePublished_[slot].active)
+                {
+                    fastRaceNpcContact_[slot] = {};
+                    continue;
+                }
+                fastRacePublished_[slot].position.X +=
+                    SRL::Math::Types::Fxp::BuildRaw(fastRaceNpcContact_[slot].offsetX);
+                fastRacePublished_[slot].position.Z +=
+                    SRL::Math::Types::Fxp::BuildRaw(fastRaceNpcContact_[slot].offsetZ);
+            }
+            fastRaceContactPrevValid_ = true;
+            return;
+        }
+
+        if (fastRaceContactCooldown_ > 0u) --fastRaceContactCooldown_;
+        const bool allowKick = fastRaceContactCooldown_ == 0u;
+        int32_t kickX = 0;
+        int32_t kickZ = 0;
+        bool kicked = false;
+
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+        {
+            auto& npc = fastRacePublished_[slot];
+            if (!npc.active)
+            {
+                fastRaceNpcContact_[slot] = {};
+                continue;
+            }
+            const int64_t dy = static_cast<int64_t>(playerY) - npc.position.Y.RawValue();
+            if (dy < -(32LL << 16) || dy > (32LL << 16)) continue;
+            const auto response = AutoLapCarContactPolicy::ResolveSwept(
+                makePose(fastRacePrevPlayerX_, fastRacePrevPlayerZ_, frameState.carYawDeg),
+                makePose(playerX, playerZ, frameState.carYawDeg),
+                makePose(fastRacePrevNpcX_[slot], fastRacePrevNpcZ_[slot], npc.yawDeg),
+                makePose(railX[slot], railZ[slot], npc.yawDeg),
+                allowKick);
+            if (!response.contact) continue;
+            int32_t separatedX = playerX;
+            int32_t separatedZ = playerZ;
+            int32_t offsetX = 0;
+            int32_t offsetZ = 0;
+            AutoLapCarContactPolicy::FastRaceBodies(
+                response, playerX, playerZ, railX[slot], railZ[slot],
+                separatedX, separatedZ, offsetX, offsetZ);
+            playerX = separatedX;
+            playerZ = separatedZ;
+            AutoLapRailContact::Push(fastRaceNpcContact_[slot], offsetX, offsetZ,
+                                     response.npcKickXRaw, response.npcKickZRaw);
+            kickX += response.playerKickXRaw;
+            kickZ += response.playerKickZRaw;
+            if (response.playerKickXRaw != 0 || response.playerKickZRaw != 0)
+                kicked = true;
+        }
+
+        for (size_t slot = 0u; slot < FastRaceNpcPose::kCount; ++slot)
+        {
+            if (!fastRacePublished_[slot].active) continue;
+            fastRacePublished_[slot].position.X =
+                SRL::Math::Types::Fxp::BuildRaw(railX[slot] + fastRaceNpcContact_[slot].offsetX);
+            fastRacePublished_[slot].position.Z =
+                SRL::Math::Types::Fxp::BuildRaw(railZ[slot] + fastRaceNpcContact_[slot].offsetZ);
+            fastRacePrevNpcX_[slot] = railX[slot];
+            fastRacePrevNpcZ_[slot] = railZ[slot];
+        }
+        frameState.carWorldPosition.X = SRL::Math::Types::Fxp::BuildRaw(playerX);
+        frameState.carWorldPosition.Z = SRL::Math::Types::Fxp::BuildRaw(playerZ);
+        fastRacePrevPlayerX_ = playerX;
+        fastRacePrevPlayerZ_ = playerZ;
+        if (kicked)
+        {
+            pendingCarContactKickXRaw_ = kickX;
+            pendingCarContactKickZRaw_ = kickZ;
+            fastRaceContactCooldown_ = 6u;
+        }
+#else
+        (void)frameState;
 #endif
     }
 
@@ -6914,6 +7048,13 @@ private:
         bool active = false;
     };
     std::array<FastRacePublishedNpc, FastRaceNpcPose::kCount> fastRacePublished_{};
+    std::array<AutoLapRailContact::Vehicle, FastRaceNpcPose::kCount> fastRaceNpcContact_{};
+    std::array<int32_t, FastRaceNpcPose::kCount> fastRacePrevNpcX_{};
+    std::array<int32_t, FastRaceNpcPose::kCount> fastRacePrevNpcZ_{};
+    int32_t fastRacePrevPlayerX_ = 0;
+    int32_t fastRacePrevPlayerZ_ = 0;
+    bool fastRaceContactPrevValid_ = false;
+    uint8_t fastRaceContactCooldown_ = 0u;
     uint8_t npcMailboxPad_[16]{};
     FastRaceNpcPose::Mailbox npcMailbox_{};
     uint8_t npcStepInputPad_[16]{};
