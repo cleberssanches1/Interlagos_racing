@@ -1802,22 +1802,16 @@ private:
     static bool CompactVectorSlack(VecT& v, size_t keepCapacityElements, bool aggressive)
     {
         using T = typename VecT::value_type;
-        const size_t desired = std::max(keepCapacityElements, v.size());
-        if (v.capacity() <= desired) return false;
-
-        const size_t slackElements = v.capacity() - desired;
-        const size_t slackBytes = slackElements * sizeof(T);
-        if (!aggressive)
-        {
-            if (v.capacity() <= (desired * 2u + 8u)) return false;
-            if (slackBytes < (2u * 1024u)) return false;
-        }
-
-        VecT compact{};
-        compact.reserve(desired);
-        compact.insert(compact.end(), v.begin(), v.end());
-        v.swap(compact);
-        return true;
+        static_assert(sizeof(VecT) == 3u * sizeof(void*), "zone vector layout");
+        return RelocateZoneVectorStorage(&v,
+                                         sizeof(T),
+                                         keepCapacityElements,
+                                         aggressive,
+                                         SIZE_MAX,
+                                         false,
+                                         false,
+                                         2u * 1024u,
+                                         VecT::allocator_type::kZone);
     }
 
     template <typename VecT>

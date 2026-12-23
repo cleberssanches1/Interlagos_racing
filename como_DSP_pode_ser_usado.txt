@@ -1,0 +1,165 @@
+Capítulo 1: Hay un tercer procesador
+0:044 segundosO Sega Saturn tem dois processadores principais. Isso todo mundo sabe.
+0:099 segundosO que quase ninguém conta é que lá dentro existe um terceiro processador, escondido num chip que, em teoria, só serve para organizar o tráfego.
+0:1717 segundosUm processador que muitos jogos da época mal tocaram. No nosso Ridge Racer para Saturn, a gente usa ele a fundo.
+0:2323 segundosE se a gente desliga, de cada cem imagens, dezenove chegam atrasadas na tela, em vez de onze.
+0:2828 segundosHoje vamos abrir ele por dentro: que memória ele tem, a que velocidade roda, seus truques, suas armadilhas, e como a gente espremeu ele nos nossos jogos.
+0:4545 segundosIsto é Os segredos do Sega Saturn. Hoje: o DSP da SCU. Vamos começar pelo mapa.
+Capítulo 2: Dónde está escondido
+0:5555 segundosEm cima, os dois SH-2: o mestre e o escravo, a vinte e oito megahertz.
+1:001 minutoÀ direita, os dois chips de vídeo do episódio anterior: o VDP1, que desenha os polígonos, e o VDP2, que desenha os fundos.
+1:111 minuto e 11 segundosE no centro, a SCU, a unidade de controle.
+1:131 minuto e 13 segundosA SCU é o cruzamento de estradas do console: liga o barramento das CPUs ao de vídeo e ao do CD,
+1:201 minuto e 20 segundosmove dados por DMA sem atrapalhar as CPUs e cuida das interrupções e dos temporizadores.
+1:281 minuto e 28 segundosMas a Sega colocou mais uma coisa lá dentro: um DSP, um processador de cálculo com programa e memória próprios.
+1:361 minuto e 36 segundosEle trabalha ao mesmo tempo que os SH-2. E o DMA dele só chega à RAM alta, a rápida. Agora vamos abrir.
+Capítulo 3: Por dentro: la memoria
+1:431 minuto e 43 segundosPrimeiro, a memória de programa: duzentas e cinquenta e seis instruções de trinta e dois bits. Um kilobyte. Nem uma a mais.
+1:511 minuto e 51 segundosTudo o que o DSP fizer tem que caber ali.
+1:551 minuto e 55 segundosPara os dados, quatro bancos, do M zero ao M três, de sessenta e quatro palavras cada um. Mais um kilobyte.
+2:022 minutos e 2 segundosCada banco tem o seu ponteiro, o CT, que avança sozinho a cada leitura ou escrita.
+2:072 minutos e 7 segundosE para trazer e levar dados, o seu próprio DMA, por um barramento de trinta e dois bits.
+2:132 minutos e 13 segundosEsse é o truque: o DSP não lê a memória do console. Ele traz um lote, calcula lá dentro e devolve. Agora, os músculos.
+Capítulo 4: Por dentro: el cálculo
+2:222 minutos e 22 segundosUm multiplicador de trinta e dois por trinta e dois bits, com resultado de quarenta e oito. Uma ULA de quarenta e oito bits para somar.
+2:312 minutos e 31 segundosE vários barramentos internos ao mesmo tempo: o X e o Y alimentam o multiplicador, e o D1 leva dados de um lugar para outro.
+2:412 minutos e 41 segundosO clock é de uns quatorze megahertz, metade de um SH-2. Parece pouco. Mas a cada setenta nanossegundos o DSP lê dois dados, multiplica, soma e guarda.
+2:512 minutos e 51 segundosTudo numa instrução.
+2:532 minutos e 53 segundosMover um ponto em 3D exige doze multiplicações com soma, e o DSP encadeia todas, uma por tique, como uma linha de montagem.
+Capítulo 5: Cómo lo maneja el SH-2
+3:053 minutos e 5 segundosE como se dá ordens para ele? Pelo SH-2, com quatro registradores da SCU. Primeiro, o DSP é parado.
+3:123 minutos e 12 segundosDepois, o programa é escrito palavra por palavra, sempre no mesmo endereço: o contador avança sozinho.
+3:203 minutos e 20 segundosDiz-se onde começar, e ele roda sozinho, sem atrapalhar ninguém.
+3:243 minutos e 24 segundosQuando termina, executa a instrução ENDI, que para e dispara uma interrupção: um aviso para a CPU.
+3:323 minutos e 32 segundosE um detalhe importante: a memória de dados dele só pode ser lida ou escrita de fora com ele parado.
+3:393 minutos e 39 segundosPor isso, no nosso Ridge Racer, tudo entra e sai pelo DMA dele, enquanto ele trabalha.
+3:473 minutos e 47 segundosEste é o primeiro segredo, e dá para ver no nosso próprio código. Esta é uma linha real do programa do DSP do nosso Ridge Racer.
+Capítulo 6: Secreto 1: cinco órdenes en una instrucción
+3:553 minutos e 55 segundosReparem nas cores. Numa única instrução, há cinco ordens: a ULA soma o resultado anterior, o barramento X lê um número da matriz,
+4:044 minutos e 4 segundoso resultado do multiplicador vai para o seu lugar, o barramento Y lê uma coordenada do vértice, e o que sai da ULA fica no acumulador.
+4:134 minutos e 13 segundosCinco coisas, em setenta nanossegundos. E a linha seguinte chega ao máximo que o manual permite: seis.
+4:204 minutos e 20 segundosUm SH-2 precisa de várias instruções para fazer o mesmo.
+4:254 minutos e 25 segundosPor isso um chip que roda na metade da velocidade consegue ganhar dele transformando pontos. Segundo segredo.
+Capítulo 7: Secreto 2: el ensamblador que mentía
+4:324 minutos e 32 segundosO montador oficial do DSP, do kit da Sega, deixava escrever programas de até duas mil e quarenta e oito instruções.
+4:394 minutos e 39 segundosMas o chip de verdade só tem espaço para duzentas e cinquenta e seis. Não é um erro. Está no manual: era de propósito.
+4:464 minutos e 46 segundosVocê escrevia o programa inteiro sem brigar com o limite, testava no simulador do PC, e depois dividia e apertava até caber.
+4:544 minutos e 54 segundosO contador de programa é de oito bits: só chega a duzentos e cinquenta e seis. E se não couber?
+5:005 minutosO DSP carrega pedaços de programa em si mesmo por DMA, enquanto trabalha. Termina uma parte, traz a seguinte por cima, e continua.
+5:135 minutos e 13 segundosTerceiro segredo: as armadilhas. Este chip tem manias que no emulador às vezes nem aparecem, mas no console sim.
+Capítulo 8: Secreto 3: las trampas
+5:215 minutos e 21 segundosUma: ao chamar uma sub-rotina, a instrução logo atrás é executada duas vezes, antes e depois da chamada.
+5:295 minutos e 29 segundosDuas: os saltos têm um intervalo; a instrução já lida é executada mesmo assim.
+5:345 minutos e 34 segundosTrês: se o SH-2 consulta o estado do DSP enquanto ele trabalha, pode apagar o aviso de que terminou.
+5:425 minutos e 42 segundosO manual diz claramente: se você usa a interrupção de fim, não pergunte. Quatro: pausa e passo a passo são proibidos no jogo.
+5:515 minutos e 51 segundosE cinco, a mais importante: ele não sabe dividir. Para a perspectiva, quem divide continuam sendo os SH-2.
+6:036 minutos e 3 segundosQuarto segredo, e volta a aparecer no nosso código.
+Capítulo 9: Secreto 4: velocidad a cambio de sitio
+6:076 minutos e 7 segundosO DSP tem laços que não custam nada: LPS repete a instrução seguinte quantas vezes você quiser, e BTM volta ao começo do laço enquanto o contador não chega a zero.
+6:186 minutos e 18 segundosO nosso programa usa um BTM para percorrer os lotes.
+6:216 minutos e 21 segundosMas dentro de cada lote não há laço: os dezesseis vértices estão escritos um atrás do outro, cento e noventa e duas multiplicações seguidas, sem saltos.
+6:326 minutos e 32 segundosÉ mais rápido, mas ocupa mais: duzentas e vinte instruções por lote, duzentas e cinquenta e duas no total.
+6:396 minutos e 39 segundosE no fim de cada lote, esta linha: o próprio DSP escreve na RAM alta quantos lotes já fez.
+6:466 minutos e 46 segundosEsse número é a chave do Ridge Racer. Quinto segredo: o DMA dele tem mais truques do que parece.
+Capítulo 10: Secreto 5: la DMA que trabaja sola
+6:586 minutos e 58 segundosEle lê ou escreve com saltos: de uma em uma palavra, de duas em duas, até de sessenta e quatro.
+7:057 minutos e 5 segundosServe para pegar só uma coluna de uma tabela, sem trazer o resto.
+7:097 minutos e 9 segundosA versão DMAH não move os ponteiros: repete a mesma transferência sem preparar de novo.
+7:157 minutos e 15 segundosE é preciso saber: se o programa termina com um DMA pela metade, o DMA termina mesmo assim.
+7:227 minutos e 22 segundosPor isso, depois de cada DMA, o nosso programa espera até o barramento ficar livre.
+Capítulo 11: Secreto 6: el reloj que cambia
+7:317 minutos e 31 segundosSexto segredo, muito pouco conhecido. O DSP não tem um clock fixo.
+7:367 minutos e 36 segundosEle roda na metade dos SH-2, e o clock deles muda com a largura da imagem: trezentos e vinte ou trezentos e cinquenta e dois pontos.
+7:467 minutos e 46 segundosNum console europeu, em trezentos e vinte, o DSP roda a treze vírgula três megahertz; em trezentos e cinquenta e dois, a quatorze vírgula dois.
+7:567 minutos e 56 segundosO nosso Ridge Racer usa trezentos e cinquenta e dois, como o original: de brinde, sete por cento mais rápido.
+Capítulo 12: Ridge Racer: el DSP mueve la pista
+8:068 minutos e 6 segundosE agora, os nossos jogos. No Ridge Racer, o DSP transforma a pista inteira em cada imagem. A primeira coisa foi preparar os dados para ele.
+8:158 minutos e 15 segundosComo o DSP só alcança a RAM alta, guardamos os vértices lá, uma única vez por trecho de pista, compartilhados entre as faces: vinte e oito mil e quatrocentos, em vez de trinta e cinco mil.
+8:278 minutos e 27 segundosAs faces, que só os SH-2 leem, foram para a RAM baixa.
+8:308 minutos e 30 segundosEm cada imagem, o mestre deixa para ele uma lista de trechos, de perto para longe, cada um com a sua matriz de câmera.
+8:388 minutos e 38 segundosE o DSP começa a trabalhar: lotes de dezesseis vértices, doze multiplicações com soma por vértice.
+8:448 minutos e 44 segundosTeve um problema: a parte de mover a câmera não cabia em números de trinta e dois bits.
+8:518 minutos e 51 segundosA solução foi colocar uma constante, sessenta e cinco mil quinhentos e trinta e seis, no banco três, e multiplicar por ela como se fosse mais uma coordenada.
+9:009 minutosO erro é menor que uma unidade. E quanto se ganha? Nós medimos.
+Capítulo 13: Más rápido y sin esperar
+9:089 minutos e 8 segundosTransformar mil e vinte e quatro vértices custa a um SH-2 três vírgula dois milissegundos. Ao DSP, um vírgula quatro.
+9:169 minutos e 16 segundosMais de duas vezes mais rápido, com metade do clock, e com os dois SH-2 livres. Mas o truque de verdade é não esperar.
+9:249 minutos e 24 segundosAo terminar cada lote, o DSP escreve na RAM alta um contador: lotes prontos.
+9:309 minutos e 30 segundosOs SH-2 começam a montar polígonos assim que o primeiro lote fica pronto, e só esperam se alcançarem o DSP.
+9:369 minutos e 36 segundosAntes de ler um lote novo, apagam do cache aquela região, para não ler dados velhos.
+9:429 minutos e 42 segundosCom tudo isso, na largada, com o grid inteiro, a imagem caiu de trinta e seis milissegundos para vinte e nove.
+Capítulo 14: Los coches también
+9:599 minutos e 59 segundosMais adiante, demos também os carros para ele.
+10:0110 minutos e 1 segundoNa largada se vê o grid inteiro, e o mestre estava no limite: só girar e posicionar os vértices deles custava quatro vírgula quatro milissegundos por imagem.
+10:1110 minutos e 11 segundosAgora o DSP faz primeiro os carros e depois a pista.
+10:1410 minutos e 14 segundosCada carro tem a sua própria matriz: uma para a carroceria, que se inclina nas curvas, e,
+10:2010 minutos e 20 segundosnos carros próximos, outra para as rodas de trás e outra para as da frente, que giram com o volante.
+10:2610 minutos e 26 segundosResultado: o mestre caiu de quatro vírgula quatro para dois vírgula cinco milissegundos, e na largada os engasgos caíram de dezesseis para cinco.
+10:3410 minutos e 34 segundosComparamos vértice por vértice: de trezentos e sessenta mil, só setenta saem diferentes, e no máximo por três unidades.
+10:4210 minutos e 42 segundosNão dá para ver. E se algum dia o DSP não responder, cada carro é feito pelo SH-2, como antes. Nunca falta nada.
+Capítulo 15: Un fotograma por dentro
+10:5610 minutos e 56 segundosVamos ver funcionando.
+10:5810 minutos e 58 segundosEste é o nosso Ridge Racer em plena corrida, e ao lado, o console por dentro, ao mesmo tempo.
+11:0411 minutos e 4 segundosComeça cada imagem: o mestre deixa na RAM alta a lista de trechos de pista e de carros a mover.
+11:1011 minutos e 10 segundosO DSP pega essa lista com o seu DMA e começa a girar vértices: primeiro os carros e depois a pista, de perto para longe.
+11:1711 minutos e 17 segundosNa largada, com o grid inteiro, são uns dois mil e seiscentos vértices, em menos de quatro milissegundos.
+11:2511 minutos e 25 segundosEnquanto isso, o escravo faz a física e os rivais, e depois começa com as faces da pista.
+11:3111 minutos e 31 segundosO mestre monta polígonos conforme chegam os vértices girados, e manda centenas de ordens de desenho para o VDP1.
+11:3811 minutos e 38 segundosO VDP1 desenha num framebuffer enquanto a TV mostra o outro, e o VDP2 coloca o céu e junta tudo.
+11:4511 minutos e 45 segundosOs três processadores trabalham ao mesmo tempo e ninguém espera ninguém. É assim que se chega a vinte e cinco imagens por segundo.
+Capítulo 16: Hoy, medido
+11:5911 minutos e 59 segundosE hoje?
+11:5911 minutos e 59 segundosMedimos de novo com a versão de hoje, a Saturn Style: duas mil e quatrocentas imagens no piloto automático, sempre o mesmo percurso.
+12:0812 minutos e 8 segundosCom o DSP, duzentas e cinquenta e nove imagens lentas. Sem o DSP, quatrocentas e quarenta e sete. Quase o dobro.
+12:1612 minutos e 16 segundosE a física dá exatamente o mesmo nas duas: a única coisa que muda é quem faz as contas.
+12:2112 minutos e 21 segundosO programa ocupa duzentas e cinquenta e duas das suas duzentas e cinquenta e seis palavras. Está cheio.
+12:2812 minutos e 28 segundosE mesmo assim, o DSP passa mais de noventa por cento de cada imagem parado, esperando a próxima tarefa. Sobra tempo para ele.
+12:3712 minutos e 37 segundosO que falta é espaço. Agora Rage Racer, o terceiro da série, que estamos levando para o Saturn no mesmo motor.
+Capítulo 17: Rage Racer
+12:4612 minutos e 46 segundosAqui o DSP também gira os vértices de Mythical Coast, com o mesmo programa.
+12:5212 minutos e 52 segundosE tão rápido que, na chegada, a parte mais carregada do circuito, as CPUs esperam por ele um décimo de milissegundo.
+13:0013 minutosNada. Mas vejam para onde vai o tempo.
+13:0313 minutos e 3 segundosA estrada próxima é desenhada em muitas peças pequenas, como no PlayStation: uns vinte e dois milissegundos de cada CPU.
+13:1213 minutos e 12 segundosAs outras faces, uns dez. E o mestre ainda divide o trabalho e fecha a lista do VDP1. O DSP poderia dividir essa estrada?
+13:2013 minutos e 20 segundosSó uma parte: calcular os pontos das peças. Ele não sabe dividir, e as faces moram na RAM baixa, onde ele não chega.
+13:2813 minutos e 28 segundosGanharia uns dois milissegundos por CPU, em troca de uns sessenta kilobytes de RAM alta, quase toda a que resta.
+13:3413 minutos e 34 segundosEntão, no Rage Racer, o desafio de verdade está nos SH-2.
+Capítulo 18: Sonic Saturn: aquí va apagado
+13:4613 minutos e 46 segundosE o terceiro caso: o nosso Sonic Saturn, no Vale. Aqui o DSP… está desligado. E é de propósito. A divisão é outra.
+13:5413 minutos e 54 segundosO escravo constrói o cenário: as colinas, as pontes, as palmeiras.
+13:5913 minutos e 59 segundosO mestre cuida do Sonic, da câmera, dos inimigos e dos anéis, e manda para o VDP1 a lista de desenho.
+14:0514 minutos e 5 segundosO chão, a água e as montanhas do fundo não são polígonos: são planos do VDP2, que não custam nem um polígono.
+14:1314 minutos e 13 segundosE as texturas, mais de quinhentos kilobytes, moram na RAM baixa. Por que não usamos o DSP para as rochas e o cenário?
+14:2114 minutos e 21 segundosNós medimos: projetar as rochas era só um ou dois por cento do trabalho do escravo. E, além disso, elas moram na RAM baixa, onde o DMA do DSP não chega.
+14:3214 minutos e 32 segundosMover para a RAM alta custaria mais do que se ganha. No Sonic, o que pesa é decidir o que se vê e montar cada polígono.
+14:4014 minutos e 40 segundosE isso, de novo, é trabalho dos SH-2. Para que a Sega pensou nele?
+Capítulo 19: Para qué lo pensó Sega
+14:4814 minutos e 48 segundosO manual só diz: para fazer o que carregaria demais a CPU principal. Com o que sabemos agora, ele encaixa em duas coisas.
+14:5714 minutos e 57 segundosUma, a nossa: transformar vértices em lote. E outra, ligada ao episódio anterior: calcular as tabelas linha por linha do VDP2,
+15:0515 minutos e 5 segundoso deslocamento e o zoom de cada linha, para estradas e chãos em perspectiva, e deixar tudo pronto para o DMA.
+15:1315 minutos e 13 segundosEsta segunda ainda não testamos. Mas o chip é feito sob medida para isso.
+Capítulo 20: Cuándo NO usarlo
+15:2215 minutos e 22 segundosE esta talvez seja a lição mais importante do vídeo: o DSP não é mágica. Vimos isso em três jogos.
+15:2915 minutos e 29 segundosNo Sonic, projetar as rochas era um ou dois por cento do trabalho.
+15:3415 minutos e 34 segundosNo Rage Racer, a estrada próxima exige dividir e está numa memória onde ele não chega.
+15:3915 minutos e 39 segundosE no Ridge Racer, quando quisemos que ele dividisse o chão em colunas, ele só conseguia fazer oito por cento do trabalho.
+15:4815 minutos e 48 segundosO caro quase nunca é a multiplicação. O caro é decidir o que se vê, recortar e mandar cada polígono para o VDP1.
+15:5515 minutos e 55 segundosE isso só os SH-2 fazem. Medir antes de otimizar. Uma curiosidade para terminar.
+Capítulo 21: Daytona y la fama de difícil
+16:0316 minutos e 3 segundosQuando estudamos Daytona USA Championship Circuit Edition, da Sega, olhamos o que ele tinha carregado no DSP em plena corrida: um programa de trinta e duas instruções.
+16:1416 minutos e 14 segundosO nosso Ridge Racer usa duzentas e cinquenta e duas.
+16:1816 minutos e 18 segundosNão é que Daytona seja mal feito: ele roda a trinta imagens cravadas e desenha muito menos.
+16:2316 minutos e 23 segundosMas ajuda a entender a fama do Saturn: havia potência escondida, e para tirar ela você tinha que escrever na mão, no assembly de um chip com um kilobyte de programa, e pensar em cada dado.
+16:3516 minutos e 35 segundosMuitos estúdios não tinham tempo para isso. Vamos revisar.
+Capítulo 22: Los seis secretos
+16:4416 minutos e 44 segundosUm: cinco ordens numa instrução, em setenta nanossegundos.
+16:4816 minutos e 48 segundosDois: o montador da Sega aceitava duas mil e quarenta e oito, mas o chip só duzentas e cinquenta e seis.
+16:5616 minutos e 56 segundosTrês: as armadilhas, que o console não perdoa. Quatro: laços sem custo e a velocidade em troca de espaço.
+17:0317 minutos e 3 segundosCinco: um DMA com saltos que trabalha sozinho. E seis: o clock muda com a largura da imagem.
+17:1017 minutos e 10 segundosA lição: use ele onde multiplicar é o que mais pesa, e meça antes de começar.
+Capítulo 23: Y aún queda otro escondido
+17:1617 minutos e 16 segundosEntão, da próxima vez que alguém disser que o Saturn tinha dois processadores, vocês já sabem: tinha três.
+17:2317 minutos e 23 segundosUm deles, minúsculo, escondido na SCU, com um kilobyte de programa, capaz de fazer cinco coisas em setenta nanossegundos.
+17:3117 minutos e 31 segundosE ele não é o único escondido.
+17:3317 minutos e 33 segundosDentro do chip de som existe outro DSP, o dos efeitos de eco e reverberação, que trabalha junto com o processador de som, um 68000.
+17:4217 minutos e 42 segundosÉ sobre isso o próximo episódio de Os segredos do Sega Saturn.

@@ -12,10 +12,10 @@ struct AutoLapRouteState
     static constexpr uint8_t kStartupYawAlignedBit = 1u << 2;
 
     uint16_t index = 0;
-    TrackLowWorkVector<int16_t> ids{};
+    TrackLowWorkI16Vector ids{};
     TrackLowWorkVector<SRL::Math::Types::Vector3D> centers{};
-    TrackLowWorkVector<int16_t> yawDeg{};
-    TrackLowWorkVector<int16_t> offDeg{};
+    TrackLowWorkI16Vector yawDeg{};
+    TrackLowWorkI16Vector offDeg{};
     int16_t baseYawDeg = 0;
     int16_t currentOffDeg = 0;
     int8_t selectedGuideLine = -1;

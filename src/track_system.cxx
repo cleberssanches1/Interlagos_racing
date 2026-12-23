@@ -245,6 +245,10 @@ void TrackSystem::PrintLwrStageProbes() const
 using SRL::Math::Types::Fxp;
 using SRL::Math::Types::Vector3D;
 
+// Boot-only CD fill. The linker places .boottext at the top of the High heap.
+// After the belt is resident it is absorbed back into the allocator.
+#define INTERLAGOS_BOOT_TEXT __attribute__((section(".boottext"), noinline, noclone, used))
+
 namespace
 {
 struct SegmentHandleMembershipTable
@@ -895,45 +899,230 @@ static uint32_t VectorCapacityElementsSafe(const VecT& v)
         : static_cast<uint32_t>(v.capacity());
 }
 
+} // namespace
+
 // lwrFreeHint: pre-queried LowWorkRam free bytes from the caller. SIZE_MAX = query inline.
-// Callers that invoke TrimVectorSlack in a tight loop MUST query LowWorkRam::GetReport()
-// ONCE before the loop and pass the result here â€” repeated TLSF free-list scans inside
-// a single bulk trim are O(n * free_blocks) and will stall the frame on fragmented heaps.
-template <typename VecT>
-static bool TrimVectorSlack(VecT& v, size_t keepCapacityElements, bool aggressive,
-                             size_t lwrFreeHint = SIZE_MAX)
+// One body for every zone vector. Callers that trim in a loop pass a single LWR reading.
+bool RelocateZoneVectorStorage(void* vectorObject,
+                               size_t elemSize,
+                               size_t keepCapacityElements,
+                               bool aggressive,
+                               size_t lwrFreeHint,
+                               bool checkLwr,
+                               bool emptyOnly,
+                               size_t minSlackBytes,
+                               SRL::Memory::Zone zone)
 {
-    using T = typename VecT::value_type;
-    const size_t desired = std::max(keepCapacityElements, v.size());
-    if (v.capacity() <= desired) return false;
-
-    const size_t slackElements = v.capacity() - desired;
-    const size_t slackBytes = slackElements * sizeof(T);
-    if (!aggressive)
+    if (vectorObject == nullptr || elemSize == 0u) return false;
+    struct Head
     {
-        if (v.capacity() <= (desired * 2u + 8u)) return false;
-        if (slackBytes < (2u * 1024u)) return false;
+        uint8_t* start;
+        uint8_t* finish;
+        uint8_t* endOfStorage;
+    };
+    Head& head = *static_cast<Head*>(vectorObject);
+    if (head.finish < head.start || head.endOfStorage < head.start) return false;
+    const size_t sizeBytes = static_cast<size_t>(head.finish - head.start);
+    const size_t capBytes = static_cast<size_t>(head.endOfStorage - head.start);
+    if ((sizeBytes % elemSize) != 0u || (capBytes % elemSize) != 0u) return false;
+    const size_t sizeElems = sizeBytes / elemSize;
+    const size_t capElems = capBytes / elemSize;
+    if (emptyOnly && sizeElems != 0u) return false;
+    const size_t desired = emptyOnly
+        ? keepCapacityElements
+        : std::max(keepCapacityElements, sizeElems);
+    if (capElems <= desired) return false;
+    if (emptyOnly || !aggressive)
+    {
+        if (capElems <= (desired * 2u + 8u)) return false;
+        const size_t slackBytes = (capElems - desired) * elemSize;
+        if (slackBytes < minSlackBytes) return false;
     }
-
-    // Safety: compact.reserve() needs 'desired * sizeof(T)' contiguous LWR bytes
-    // BEFORE the old block is freed. Attempting this when LWR is nearly exhausted
-    // creates a catastrophic double-allocation that consumes the last available bytes.
-    const size_t compactBytes = desired * sizeof(T);
-    if (compactBytes > 0u)
+    if (desired != 0u && elemSize > (static_cast<size_t>(-1) / desired)) return false;
+    const size_t desiredBytes = desired * elemSize;
+    if (checkLwr && desiredBytes > 0u)
     {
         static constexpr size_t kTrimLwrSafetyMarginBytes = 2u * 1024u;
         const size_t lwrFree = (lwrFreeHint != SIZE_MAX)
             ? lwrFreeHint
             : static_cast<size_t>(SRL::Memory::LowWorkRam::GetReport().FreeSize);
-        if (lwrFree < compactBytes + kTrimLwrSafetyMarginBytes)
-            return false;
+        if (lwrFree < desiredBytes + kTrimLwrSafetyMarginBytes) return false;
     }
 
-    VecT compact{};
-    compact.reserve(desired);
-    compact.insert(compact.end(), v.begin(), v.end());
-    v.swap(compact);
+    uint8_t* fresh = nullptr;
+    if (desiredBytes > 0u)
+    {
+        fresh = static_cast<uint8_t*>(SRL::Memory::Malloc(desiredBytes, zone));
+        if (!fresh) return false;
+        if (sizeBytes > 0u) ::memcpy(fresh, head.start, sizeBytes);
+    }
+    if (head.start != nullptr) SRL::Memory::Free(head.start);
+    head.start = fresh;
+    head.finish = fresh + sizeBytes;
+    head.endOfStorage = fresh + desiredBytes;
     return true;
+}
+
+namespace
+{
+struct TrivialHead
+{
+    uint8_t* start;
+    uint8_t* finish;
+    uint8_t* endOfStorage;
+};
+
+size_t TrivialElemCount(const uint8_t* begin, const uint8_t* end, size_t elemSize)
+{
+    if (begin == nullptr || end < begin || elemSize == 0u) return 0u;
+    return static_cast<size_t>(end - begin) / elemSize;
+}
+
+size_t TrivialDoubledCap(size_t sizeElems, size_t minCap)
+{
+    if (minCap <= sizeElems) return sizeElems;
+    const size_t extra = minCap - sizeElems;
+    const size_t grown = sizeElems + (sizeElems > extra ? sizeElems : extra);
+    return grown < minCap ? minCap : grown;
+}
+
+void TrivialPatternFill(uint8_t* dst, size_t elemSize, size_t count, const void* src)
+{
+    if (dst == nullptr || src == nullptr || count == 0u) return;
+    if (elemSize == 1u)
+    {
+        ::memset(dst, *static_cast<const uint8_t*>(src), count);
+        return;
+    }
+    if (elemSize == 2u)
+    {
+        uint16_t value = 0;
+        ::memcpy(&value, src, 2u);
+        uint16_t* out = reinterpret_cast<uint16_t*>(dst);
+        for (size_t i = 0; i < count; ++i) out[i] = value;
+        return;
+    }
+    for (size_t i = 0; i < count; ++i)
+        ::memcpy(dst + (i * elemSize), src, elemSize);
+}
+
+bool TrivialReplace(TrivialHead& head, uint8_t* fresh, size_t elemSize, size_t newSize, size_t newCap)
+{
+    if (head.start != nullptr) SRL::Memory::Free(head.start);
+    head.start = fresh;
+    head.finish = (fresh == nullptr) ? nullptr : fresh + (newSize * elemSize);
+    head.endOfStorage = (fresh == nullptr) ? nullptr : fresh + (newCap * elemSize);
+    return true;
+}
+}
+
+bool TrivialZoneVectorOp(void* vectorObject,
+                         size_t elemSize,
+                         size_t count,
+                         const void* src,
+                         TrivialVecOp op,
+                         SRL::Memory::Zone zone)
+{
+    if (vectorObject == nullptr || elemSize == 0u) return false;
+    TrivialHead& head = *static_cast<TrivialHead*>(vectorObject);
+    if (head.finish < head.start || head.endOfStorage < head.start) return false;
+    const size_t sizeElems = TrivialElemCount(head.start, head.finish, elemSize);
+    const size_t capElems = TrivialElemCount(head.start, head.endOfStorage, elemSize);
+
+    auto allocBytes = [&](size_t bytes) -> uint8_t*
+    {
+        if (bytes == 0u) return nullptr;
+        return static_cast<uint8_t*>(SRL::Memory::Malloc(bytes, zone));
+    };
+
+    if (op == TrivialVecOp::Reserve)
+    {
+        if (count <= capElems) return true;
+        if (elemSize > (static_cast<size_t>(-1) / count)) return false;
+        uint8_t* fresh = allocBytes(count * elemSize);
+        if (fresh == nullptr) return false;
+        if (sizeElems > 0u) ::memcpy(fresh, head.start, sizeElems * elemSize);
+        return TrivialReplace(head, fresh, elemSize, sizeElems, count);
+    }
+
+    if (op == TrivialVecOp::Push)
+    {
+        if (src == nullptr) return false;
+        if (sizeElems < capElems)
+        {
+            ::memcpy(head.finish, src, elemSize);
+            head.finish += elemSize;
+            return true;
+        }
+        const size_t newCap = TrivialDoubledCap(sizeElems, sizeElems + 1u);
+        if (elemSize > (static_cast<size_t>(-1) / newCap)) return false;
+        uint8_t* fresh = allocBytes(newCap * elemSize);
+        if (fresh == nullptr) return false;
+        if (sizeElems > 0u) ::memcpy(fresh, head.start, sizeElems * elemSize);
+        ::memcpy(fresh + (sizeElems * elemSize), src, elemSize);
+        return TrivialReplace(head, fresh, elemSize, sizeElems + 1u, newCap);
+    }
+
+    if (op == TrivialVecOp::AssignFill || op == TrivialVecOp::AssignRange)
+    {
+        if (count <= capElems)
+        {
+            if (count > 0u && head.start != nullptr)
+            {
+                if (op == TrivialVecOp::AssignFill) TrivialPatternFill(head.start, elemSize, count, src);
+                else ::memmove(head.start, src, count * elemSize);
+            }
+            head.finish = (head.start == nullptr) ? nullptr : head.start + (count * elemSize);
+            return true;
+        }
+        if (elemSize > (static_cast<size_t>(-1) / count)) return false;
+        uint8_t* fresh = allocBytes(count * elemSize);
+        if (fresh == nullptr) return false;
+        if (op == TrivialVecOp::AssignFill) TrivialPatternFill(fresh, elemSize, count, src);
+        else if (src != nullptr) ::memcpy(fresh, src, count * elemSize);
+        return TrivialReplace(head, fresh, elemSize, count, count);
+    }
+
+    if (count == sizeElems) return true;
+    if (count < sizeElems)
+    {
+        head.finish = head.start + (count * elemSize);
+        return true;
+    }
+    const size_t extra = count - sizeElems;
+    if (count <= capElems)
+    {
+        if (op == TrivialVecOp::ResizeDefault) ::memset(head.finish, 0, extra * elemSize);
+        else TrivialPatternFill(head.finish, elemSize, extra, src);
+        head.finish += extra * elemSize;
+        return true;
+    }
+    const size_t newCap = TrivialDoubledCap(sizeElems, count);
+    if (elemSize > (static_cast<size_t>(-1) / newCap)) return false;
+    uint8_t* fresh = allocBytes(newCap * elemSize);
+    if (fresh == nullptr) return false;
+    if (sizeElems > 0u) ::memcpy(fresh, head.start, sizeElems * elemSize);
+    if (op == TrivialVecOp::ResizeDefault) ::memset(fresh + (sizeElems * elemSize), 0, extra * elemSize);
+    else TrivialPatternFill(fresh + (sizeElems * elemSize), elemSize, extra, src);
+    return TrivialReplace(head, fresh, elemSize, count, newCap);
+}
+
+namespace
+{
+template <typename VecT>
+static bool TrimVectorSlack(VecT& v, size_t keepCapacityElements, bool aggressive,
+                             size_t lwrFreeHint = SIZE_MAX)
+{
+    static_assert(sizeof(VecT) == 3u * sizeof(void*), "zone vector layout");
+    return RelocateZoneVectorStorage(&v,
+                                     sizeof(typename VecT::value_type),
+                                     keepCapacityElements,
+                                     aggressive,
+                                     lwrFreeHint,
+                                     true,
+                                     false,
+                                     2u * 1024u,
+                                     VecT::allocator_type::kZone);
 }
 
 template <typename VecT>
@@ -941,32 +1130,16 @@ static bool CompactEmptyVectorForTarget(VecT& v, size_t targetCapacityElements,
                                          size_t lwrFreeHint = SIZE_MAX)
 {
     using T = typename VecT::value_type;
-    if (!v.empty()) return false;
-    const size_t cap = v.capacity();
-    if (cap <= targetCapacityElements) return false;
-    if (cap <= (targetCapacityElements * 2u + 8u)) return false;
-
-    const size_t slackElements = cap - targetCapacityElements;
-    const size_t slackBytes = slackElements * sizeof(T);
-    if (slackBytes < 512u) return false;
-
-    // Same double-alloc safety as TrimVectorSlack: compact.reserve() and old block
-    // coexist in LWR until the swap â€” guard against exhausting the last bytes.
-    const size_t compactBytes = targetCapacityElements * sizeof(T);
-    if (compactBytes > 0u)
-    {
-        static constexpr size_t kTrimLwrSafetyMarginBytes = 2u * 1024u;
-        const size_t lwrFree = (lwrFreeHint != SIZE_MAX)
-            ? lwrFreeHint
-            : static_cast<size_t>(SRL::Memory::LowWorkRam::GetReport().FreeSize);
-        if (lwrFree < compactBytes + kTrimLwrSafetyMarginBytes)
-            return false;
-    }
-
-    VecT compact{};
-    compact.reserve(targetCapacityElements);
-    v.swap(compact);
-    return true;
+    static_assert(sizeof(VecT) == 3u * sizeof(void*), "zone vector layout");
+    return RelocateZoneVectorStorage(&v,
+                                     sizeof(T),
+                                     targetCapacityElements,
+                                     false,
+                                     lwrFreeHint,
+                                     true,
+                                     true,
+                                     512u,
+                                     VecT::allocator_type::kZone);
 }
 
 template <typename VecT>
@@ -1091,6 +1264,8 @@ static void NormalizeTextureFileName(const char* in, char* out, size_t outSize);
 static void InvalidatePackedAssetCache(PackedAssetCache& cache);
 static void InvalidateTrackRuntimePackCache(TrackRuntimePackCache& cache);
 static void UpdatePackedAssetCacheTrackedBytes(PackedAssetCache& cache);
+static bool g_bootCdLoadersArmed = true;
+INTERLAGOS_BOOT_TEXT
 static bool ReadCdFileFully(SRL::Cd::File& file, uint32_t totalBytes, uint8_t* dst, uint32_t& outReadBytes);
 static bool ParseRenTextureCopyMap(const char* json, RenTextureMap& out);
 static bool ParseFaceFamilyArrayForSegment1(const char* json, Segment1TextureJson& out);
@@ -1105,6 +1280,11 @@ enum class TrackPackLoadFail : uint8_t
     Read,
     Parse
 };
+INTERLAGOS_BOOT_TEXT
+static bool LoadTrackRuntimePackFromCd(const char* const* candidates,
+                                       size_t count,
+                                       TrackRuntimePackCache& cache,
+                                       TrackPackLoadFail* outFail);
 static bool LoadTrackRuntimePackToCart(const char* const* candidates,
                                        size_t count,
                                        TrackRuntimePackCache& cache,
@@ -1112,6 +1292,8 @@ static bool LoadTrackRuntimePackToCart(const char* const* candidates,
 static TrackRuntimePackCache& GetHighTrackRuntimePackCache();
 static TrackRuntimePackCache& GetLowTrackRuntimePackCache();
 static TrackRuntimePackCache& GetFarTrackRuntimePackCache();
+INTERLAGOS_BOOT_TEXT
+static bool LoadPackedAssetIndexFromCd(const char* const* candidates, size_t count, PackedAssetCache& cache);
 static bool LoadPackedAssetIndexToCart(const char* const* candidates, size_t count, PackedAssetCache& cache);
 static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entryName, SegmentComponent::Blob& out);
 static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entryName, SegmentDrawReady::Blob& out);
@@ -1301,37 +1483,39 @@ static void StoreCachedTextByKey(const char* key, const std::vector<char>& text)
     g_textCache.push_back(e);
 }
 
+INTERLAGOS_BOOT_TEXT
+static bool ReadOneCdText(const char* path, std::vector<char>& outText)
+{
+    if (!path || path[0] == '\0') return false;
+    SRL::Debug::Print(1, 3, "TGA cd cand:%s", path);
+    SRL::Cd::File f(path);
+    if (!f.Exists() || f.Size.Bytes <= 0) return false;
+    if (!f.Open()) return false;
+    const size_t size = static_cast<size_t>(f.Size.Bytes);
+    outText.assign(size + 1, '\0');
+    uint32_t readBytes = 0;
+    if (!ReadCdFileFully(f,
+                         static_cast<uint32_t>(size),
+                         reinterpret_cast<uint8_t*>(outText.data()),
+                         readBytes) ||
+        readBytes == 0)
+    {
+        outText.clear();
+        return false;
+    }
+    outText.resize(readBytes);
+    outText.push_back('\0');
+    NormalizeLoadedTextEncoding(outText);
+    char key[96]{};
+    BuildTextCacheKey(path, key, sizeof(key));
+    StoreCachedTextByKey(key, outText);
+    SRL::Debug::Print(1, 3, "TGA cd ok:%s", path);
+    return true;
+}
+
+INTERLAGOS_BOOT_TEXT
 static bool ReadCdFileText(const char* const* names, size_t count, std::vector<char>& outText)
 {
-    auto tryReadOne = [&](const char* path) -> bool
-    {
-        if (!path || path[0] == '\0') return false;
-        SRL::Debug::Print(1, 3, "TGA cd cand:%s", path);
-        SRL::Cd::File f(path);
-        if (!f.Exists() || f.Size.Bytes <= 0) return false;
-        if (!f.Open()) return false;
-        const size_t size = static_cast<size_t>(f.Size.Bytes);
-        outText.assign(size + 1, '\0');
-        uint32_t readBytes = 0;
-        if (!ReadCdFileFully(f,
-                             static_cast<uint32_t>(size),
-                             reinterpret_cast<uint8_t*>(outText.data()),
-                             readBytes) ||
-            readBytes == 0)
-        {
-            outText.clear();
-            return false;
-        }
-        outText.resize(readBytes);
-        outText.push_back('\0');
-        NormalizeLoadedTextEncoding(outText);
-        char key[96]{};
-        BuildTextCacheKey(path, key, sizeof(key));
-        StoreCachedTextByKey(key, outText);
-        SRL::Debug::Print(1, 3, "TGA cd ok:%s", path);
-        return true;
-    };
-
     for (size_t i = 0; i < count; ++i)
     {
         const char* n = names[i];
@@ -1339,7 +1523,7 @@ static bool ReadCdFileText(const char* const* names, size_t count, std::vector<c
         char key[96]{};
         BuildTextCacheKey(n, key, sizeof(key));
         if (TryReadCachedTextByKey(key, outText)) return true;
-        if (tryReadOne(n)) return true;
+        if (ReadOneCdText(n, outText)) return true;
 
         // Some ISO builds expose versions other than ;1 (e.g. ;11).
         if (::strchr(n, ';') == nullptr)
@@ -1348,7 +1532,7 @@ static bool ReadCdFileText(const char* const* names, size_t count, std::vector<c
             {
                 char nv[128]{};
                 std::snprintf(nv, sizeof(nv), "%s;%d", n, v);
-                if (tryReadOne(nv)) return true;
+                if (ReadOneCdText(nv, outText)) return true;
             }
         }
     }
@@ -1430,35 +1614,37 @@ static bool ReadLocalSegmentsMap(std::vector<char>& outText)
 }
 #endif
 
+INTERLAGOS_BOOT_TEXT
+static bool ReadOneCdBinary(const char* path, std::vector<uint8_t>& outData)
+{
+    if (!path || path[0] == '\0') return false;
+    SRL::Cd::File f(path);
+    if (!f.Exists() || f.Size.Bytes <= 0) return false;
+    if (!f.Open()) return false;
+    const size_t size = static_cast<size_t>(f.Size.Bytes);
+    outData.resize(size);
+    uint32_t readBytes = 0;
+    if (!ReadCdFileFully(f,
+                         static_cast<uint32_t>(size),
+                         outData.data(),
+                         readBytes) ||
+        readBytes == 0)
+    {
+        outData.clear();
+        return false;
+    }
+    outData.resize(readBytes);
+    return true;
+}
+
+INTERLAGOS_BOOT_TEXT
 static bool ReadCdFileBinary(const char* const* names, size_t count, std::vector<uint8_t>& outData)
 {
-    auto tryReadOne = [&](const char* path) -> bool
-    {
-        if (!path || path[0] == '\0') return false;
-        SRL::Cd::File f(path);
-        if (!f.Exists() || f.Size.Bytes <= 0) return false;
-        if (!f.Open()) return false;
-        const size_t size = static_cast<size_t>(f.Size.Bytes);
-        outData.resize(size);
-        uint32_t readBytes = 0;
-        if (!ReadCdFileFully(f,
-                             static_cast<uint32_t>(size),
-                             outData.data(),
-                             readBytes) ||
-            readBytes == 0)
-        {
-            outData.clear();
-            return false;
-        }
-        outData.resize(readBytes);
-        return true;
-    };
-
     for (size_t i = 0; i < count; ++i)
     {
         const char* n = names[i];
         if (!n || n[0] == '\0') continue;
-        if (tryReadOne(n)) return true;
+        if (ReadOneCdBinary(n, outData)) return true;
 
         if (::strchr(n, ';') == nullptr)
         {
@@ -1466,7 +1652,7 @@ static bool ReadCdFileBinary(const char* const* names, size_t count, std::vector
             {
                 char nv[128]{};
                 std::snprintf(nv, sizeof(nv), "%s;%d", n, v);
-                if (tryReadOne(nv)) return true;
+                if (ReadOneCdBinary(nv, outData)) return true;
             }
         }
     }
@@ -1593,6 +1779,7 @@ static bool LoadSeg1FaceFamilyArrayFromAnyMapCd(std::vector<char>& outText, Segm
 }
 
 template <typename Catalog, typename Loader>
+INTERLAGOS_BOOT_TEXT
 static size_t ScanSeg1TgaTokensAndLoad(const Catalog& catalog,
                                        const std::vector<char>& text,
                                        Loader&& loadNameToCart,
@@ -3014,7 +3201,7 @@ struct DecodedTgaTexture
     uint16_t height = 0;
     SRL::CRAM::TextureColorMode mode = SRL::CRAM::TextureColorMode::RGB555;
     TrackLowWorkVector<SRL::Types::HighColor> palette{};
-    TrackLowWorkVector<uint8_t> pixels{};
+    TrackLowWorkU8Vector pixels{};
 };
 
 // A esteira atual trabalha com 32x32 e 64x64. Classificar por dimensao (e
@@ -3134,7 +3321,7 @@ static bool DecodePalettedTgaMemory(const uint8_t* data, size_t size, DecodedTga
         // Reuse decode scratch to avoid alloc/free churn in TrackTexture-tagged LWR.
         static TrackLowWorkVector<SRL::Types::HighColor> sSrcPaletteScratch{};
         static TrackLowWorkVector<SRL::Types::HighColor> sCompactPaletteScratch{};
-        static TrackLowWorkVector<uint8_t> sCompactIndicesScratch{};
+        static TrackLowWorkU8Vector sCompactIndicesScratch{};
         if (sSrcPaletteScratch.capacity() < 256u) sSrcPaletteScratch.reserve(256u);
         if (sCompactPaletteScratch.capacity() < 256u) sCompactPaletteScratch.reserve(256u);
         if (sCompactIndicesScratch.capacity() < (16u * 1024u))
@@ -5776,6 +5963,7 @@ static size_t BuildSeg1TgaCandidatePaths(
     return count;
 }
 
+INTERLAGOS_BOOT_TEXT
 static bool LoadCdFileToCart(const char* path, void*& outCartPtr, uint32_t& outSize)
 {
     outCartPtr = nullptr;
@@ -5905,6 +6093,7 @@ static bool RebuildPackedAssetEntries(PackedAssetCache& cache)
     return !cache.entries.empty();
 }
 
+INTERLAGOS_BOOT_TEXT
 static bool ReadCdFileFully(SRL::Cd::File& file, uint32_t totalBytes, uint8_t* dst, uint32_t& outReadBytes)
 {
     outReadBytes = 0;
@@ -5929,7 +6118,8 @@ static bool ReadCdFileFully(SRL::Cd::File& file, uint32_t totalBytes, uint8_t* d
     return outReadBytes == totalBytes;
 }
 
-static bool LoadTrackRuntimePackToCart(const char* const* candidates,
+INTERLAGOS_BOOT_TEXT
+static bool LoadTrackRuntimePackFromCd(const char* const* candidates,
                                        size_t count,
                                        TrackRuntimePackCache& cache,
                                        TrackPackLoadFail* outFail)
@@ -6018,7 +6208,31 @@ static bool LoadTrackRuntimePackToCart(const char* const* candidates,
     return true;
 }
 
-static bool LoadPackedAssetIndexToCart(const char* const* candidates, size_t count, PackedAssetCache& cache)
+static bool LoadTrackRuntimePackToCart(const char* const* candidates,
+                                       size_t count,
+                                       TrackRuntimePackCache& cache,
+                                       TrackPackLoadFail* outFail)
+{
+    if (outFail) *outFail = TrackPackLoadFail::None;
+    if (cache.cartPtr && cache.size > 0 &&
+        TrackRuntimePack::Loader::Parse(cache.cartPtr, cache.size, cache.view))
+    {
+        return true;
+    }
+    if (!g_bootCdLoadersArmed)
+    {
+        if (cache.cartPtr && cache.size > 0)
+        {
+            InvalidateTrackRuntimePackCache(cache);
+        }
+        if (outFail) *outFail = TrackPackLoadFail::Miss;
+        return false;
+    }
+    return LoadTrackRuntimePackFromCd(candidates, count, cache, outFail);
+}
+
+INTERLAGOS_BOOT_TEXT
+static bool LoadPackedAssetIndexFromCd(const char* const* candidates, size_t count, PackedAssetCache& cache)
 {
     char rememberedPath[96]{};
     if (cache.sourcePath[0] != '\0')
@@ -6177,6 +6391,24 @@ static bool LoadPackedAssetIndexToCart(const char* const* candidates, size_t cou
 
     InvalidatePackedAssetCache(cache);
     return false;
+}
+
+static bool LoadPackedAssetIndexToCart(const char* const* candidates, size_t count, PackedAssetCache& cache)
+{
+    if (cache.cartPtr && cache.size > 0)
+    {
+        if (!cache.entries.empty()) return true;
+        if (RebuildPackedAssetEntries(cache)) return true;
+        const uint8_t* p = static_cast<const uint8_t*>(cache.cartPtr);
+        if (cache.size >= 12 &&
+            ReadLe32(p + 0) == 0x314B4150 &&
+            ReadLe32(p + 4) == 1u)
+        {
+            return true;
+        }
+    }
+    if (!g_bootCdLoadersArmed) return false;
+    return LoadPackedAssetIndexFromCd(candidates, count, cache);
 }
 
 static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entryName, SegmentComponent::Blob& out)
@@ -6394,8 +6626,53 @@ static bool LoadPackedAssetEntryToBlob(PackedAssetCache& cache, const char* entr
 
     return false;
 }
+template <typename Catalog>
+INTERLAGOS_BOOT_TEXT
+static bool LoadOneTgaNameToCart(Catalog& catalog,
+                                 uint16_t& attemptCount,
+                                 uint16_t& failCount,
+                                 const char* inName)
+{
+    if (!inName || inName[0] == '\0') return false;
+
+    char name[64]{};
+    NormalizeTextureFileName(inName, name, sizeof(name));
+    if (name[0] == '\0') return false;
+    SetSeg1TgaLastName(name);
+
+    if (HasSeg1TgaCartEntry(catalog, name)) return true;
+
+    ++attemptCount;
+    std::array<std::array<char, 96>, 18> candidateStorage{};
+    const char* paths[18]{};
+    const size_t pathCount = BuildSeg1TgaCandidatePaths(name, candidateStorage, paths);
+    for (size_t p = 0; p < pathCount; ++p)
+    {
+        ::strncpy(g_tgaLastTry, paths[p], sizeof(g_tgaLastTry) - 1);
+        g_tgaLastTry[sizeof(g_tgaLastTry) - 1] = '\0';
+        SRL::Debug::Print(1, 26, "TGA cart try:%s", paths[p]);
+        void* mem = nullptr;
+        uint32_t read = 0;
+        if (!LoadCdFileToCart(paths[p], mem, read)) continue;
+        typename Catalog::value_type e{};
+        ::strncpy(e.name, name, sizeof(e.name) - 1);
+        e.cartPtr = mem;
+        e.size = read;
+        catalog.push_back(e);
+        ::strncpy(g_tgaLastResult, "ok", sizeof(g_tgaLastResult) - 1);
+        g_tgaLastResult[sizeof(g_tgaLastResult) - 1] = '\0';
+        SRL::Debug::Print(1, 27, "TGA ok:%s p:%s s:%u", name, paths[p], e.size);
+        return true;
+    }
+    ++failCount;
+    std::snprintf(g_tgaLastResult, sizeof(g_tgaLastResult), "fail:%s", name);
+    SRL::Debug::Print(1, 27, "TGA cart fail:%s", name);
+    return false;
+}
+
 } // namespace
 
+INTERLAGOS_BOOT_TEXT
 bool TrackSystem::PreloadTgaCatalogFromSegmentsMap()
 {
     ReleaseSeg1TgaCatalog();
@@ -6408,43 +6685,10 @@ bool TrackSystem::PreloadTgaCatalogFromSegmentsMap()
 
     auto loadNameToCart = [&](const char* inName) -> bool
     {
-        if (!inName || inName[0] == '\0') return false;
-
-        char name[64]{};
-        NormalizeTextureFileName(inName, name, sizeof(name));
-        if (name[0] == '\0') return false;
-        SetSeg1TgaLastName(name);
-
-        if (HasSeg1TgaCartEntry(seg1TgaCatalog_, name)) return true;
-
-        ++seg1TgaAttemptCount_;
-        std::array<std::array<char, 96>, 18> candidateStorage{};
-        const char* paths[18]{};
-        const size_t pathCount = BuildSeg1TgaCandidatePaths(name, candidateStorage, paths);
-        const char* loadedPath = nullptr;
-        for (size_t p = 0; p < pathCount; ++p)
-        {
-            ::strncpy(g_tgaLastTry, paths[p], sizeof(g_tgaLastTry) - 1);
-            g_tgaLastTry[sizeof(g_tgaLastTry) - 1] = '\0';
-            SRL::Debug::Print(1, 26, "TGA cart try:%s", paths[p]);
-            void* mem = nullptr;
-            uint32_t read = 0;
-            if (!LoadCdFileToCart(paths[p], mem, read)) continue;
-            Seg1TgaCartEntry e{};
-            ::strncpy(e.name, name, sizeof(e.name) - 1);
-            e.cartPtr = mem;
-            e.size = read;
-            seg1TgaCatalog_.push_back(e);
-            loadedPath = paths[p];
-            ::strncpy(g_tgaLastResult, "ok", sizeof(g_tgaLastResult) - 1);
-            g_tgaLastResult[sizeof(g_tgaLastResult) - 1] = '\0';
-            SRL::Debug::Print(1, 27, "TGA ok:%s p:%s s:%u", name, loadedPath, e.size);
-            return true;
-        }
-        ++seg1TgaFailCount_;
-        std::snprintf(g_tgaLastResult, sizeof(g_tgaLastResult), "fail:%s", name);
-        SRL::Debug::Print(1, 27, "TGA cart fail:%s", name);
-        return false;
+        return LoadOneTgaNameToCart(seg1TgaCatalog_,
+                                    seg1TgaAttemptCount_,
+                                    seg1TgaFailCount_,
+                                    inName);
     };
 
     // Preferred source: deterministic rename map used by runtime lookup.
@@ -15697,6 +15941,14 @@ void TrackSystem::ApplyInitialSdrFamilySlots()
     }
 }
 
+static void ReleaseBootCdLoaders()
+{
+    if (!g_bootCdLoadersArmed) return;
+    g_bootCdLoadersArmed = false;
+    if (&_boot_text_end <= &_boot_text_start) return;
+    (void)SRL::Memory::HighWorkRam::AbsorbTail(&_boot_text_start, &_heap_end);
+}
+
 bool TrackSystem::Initialize(const Config& config)
 {
     if (!g_seg1MapCache)
@@ -16630,6 +16882,10 @@ bool TrackSystem::Initialize(const Config& config)
     // Keep track rendering available even when coordinator allocation fails.
     // RenderFrame will use a direct fallback path when coordinator is unavailable.
     SetReadyFlag(SegmentsReady());
+    if (SegmentsReady())
+    {
+        ReleaseBootCdLoaders();
+    }
     return ReadyFlag();
 }
 
@@ -17596,6 +17852,77 @@ bool TrackSystem::FocusHandoffReadyForSegment(int32_t segmentId) const
     return true;
 }
 
+__attribute__((noinline, noclone))
+void TrackSystem::InsertionSortVisibleHandles(std::vector<SegmentHandle>& handles,
+                                              int order,
+                                              const Vector3D& trackOffset,
+                                              const Vector3D& cameraLocation) const
+{
+    if (handles.size() < 2) return;
+    const int32_t startId = WrapSegmentIdToRange(activeWindowStartId_, totalSegmentCount_);
+    const int32_t dir = (windowDirection_ < 0) ? -1 : 1;
+
+    auto depthOf = [&](const SegmentRenderEntry* e) -> Fxp
+    {
+        if (!e) return Fxp::BuildRaw(0x7FFFFFFF);
+        const Vector3D c = e->center + trackOffset;
+        const auto dx = (c.X - cameraLocation.X).Abs();
+        const auto dz = (c.Z - cameraLocation.Z).Abs();
+        const auto major = (dx > dz) ? dx : dz;
+        const auto minor = (dx > dz) ? dz : dx;
+        return major + minor;
+    };
+    auto windowDistance = [&](const SegmentRenderEntry* e) -> int32_t
+    {
+        int32_t d = (dir > 0) ? (e->id - startId) : (startId - e->id);
+        if (d < 0) d += static_cast<int32_t>(totalSegmentCount_);
+        return d;
+    };
+    auto comesBefore = [&](const SegmentHandle& a, const SegmentHandle& b) -> bool
+    {
+        const auto* ea = segmentPool_.Resolve(a);
+        const auto* eb = segmentPool_.Resolve(b);
+        if (!ea && !eb) return false;
+        if (!ea) return false;
+        if (!eb) return true;
+        // 1: id, then slot. Used only by the ascending-id test flag.
+        if (order == 1)
+        {
+            if (ea->id == eb->id) return a.slot < b.slot;
+            return ea->id < eb->id;
+        }
+        // 0: distance along the window, then id.
+        if (order == 0)
+        {
+            const int32_t da = windowDistance(ea);
+            const int32_t db = windowDistance(eb);
+            if (da == db) return ea->id < eb->id;
+            return da < db;
+        }
+        const Fxp da = depthOf(ea);
+        const Fxp db = depthOf(eb);
+        if (da == db)
+        {
+            // 2: far first, window rank on a tie. 3: far first, then id.
+            if (order == 2) return windowDistance(ea) < windowDistance(eb);
+            return ea->id < eb->id;
+        }
+        return da > db;
+    };
+
+    for (size_t i = 1; i < handles.size(); ++i)
+    {
+        const SegmentHandle key = handles[i];
+        size_t j = i;
+        while (j > 0 && comesBefore(key, handles[j - 1]))
+        {
+            handles[j] = handles[j - 1];
+            --j;
+        }
+        handles[j] = key;
+    }
+}
+
 std::vector<TrackSystem::SegmentHandle> TrackSystem::BuildVisibleSegmentOrder(
     const Vector3D& trackOffset,
     const Vector3D& cameraLocation)
@@ -17647,35 +17974,8 @@ std::vector<TrackSystem::SegmentHandle> TrackSystem::BuildVisibleSegmentOrder(
     }
     if (orderedHandles.size() > 1 && totalSegmentCount_ > 0)
     {
-        const int32_t startId = WrapSegmentIdToRange(activeWindowStartId_, totalSegmentCount_);
-        const int32_t dir = (windowDirection_ < 0) ? -1 : 1;
-        std::sort(orderedHandles.begin(), orderedHandles.end(),
-            [&](const SegmentHandle& a, const SegmentHandle& b)
-            {
-                const auto* ea = segmentPool_.Resolve(a);
-                const auto* eb = segmentPool_.Resolve(b);
-                if (!ea && !eb) return false;
-                if (!ea) return false;
-                if (!eb) return true;
-                int32_t da = (dir > 0) ? (ea->id - startId) : (startId - ea->id);
-                int32_t db = (dir > 0) ? (eb->id - startId) : (startId - eb->id);
-                if (da < 0) da += static_cast<int32_t>(totalSegmentCount_);
-                if (db < 0) db += static_cast<int32_t>(totalSegmentCount_);
-                if (da == db) return ea->id < eb->id;
-                return da < db;
-            });
+        InsertionSortVisibleHandles(orderedHandles, 0, trackOffset, cameraLocation);
     }
-
-    auto depthMetricToCamera = [&](const SegmentRenderEntry* e) -> SRL::Math::Types::Fxp
-    {
-        if (!e) return SRL::Math::Types::Fxp::BuildRaw(0x7FFFFFFF);
-        const Vector3D c = e->center + trackOffset;
-        const auto dx = (c.X - cameraLocation.X).Abs();
-        const auto dz = (c.Z - cameraLocation.Z).Abs();
-        const auto major = (dx > dz) ? dx : dz;
-        const auto minor = (dx > dz) ? dz : dx;
-        return major + minor;
-    };
 
     const size_t keepCount =
         std::min<size_t>(
@@ -17685,17 +17985,7 @@ std::vector<TrackSystem::SegmentHandle> TrackSystem::BuildVisibleSegmentOrder(
 
     if (kTestRenderSegmentsAscendingById)
     {
-        std::sort(orderedHandles.begin(), orderedHandles.end(),
-            [&](const SegmentHandle& a, const SegmentHandle& b)
-            {
-                const auto* ea = segmentPool_.Resolve(a);
-                const auto* eb = segmentPool_.Resolve(b);
-                if (!ea && !eb) return false;
-                if (!ea) return false;
-                if (!eb) return true;
-                if (ea->id == eb->id) return a.slot < b.slot;
-                return ea->id < eb->id;
-            });
+        InsertionSortVisibleHandles(orderedHandles, 1, trackOffset, cameraLocation);
         return orderedHandles;
     }
 
@@ -17704,44 +17994,11 @@ std::vector<TrackSystem::SegmentHandle> TrackSystem::BuildVisibleSegmentOrder(
     // to avoid distortion when camera rotates around the car.
     if (kEnableTrackRuntimeStabilization)
     {
-        std::sort(orderedHandles.begin(), orderedHandles.end(),
-            [&](const SegmentHandle& a, const SegmentHandle& b)
-            {
-                const auto* ea = segmentPool_.Resolve(a);
-                const auto* eb = segmentPool_.Resolve(b);
-                if (!ea && !eb) return false;
-                if (!ea) return false;
-                if (!eb) return true;
-                const auto da = depthMetricToCamera(ea);
-                const auto db = depthMetricToCamera(eb);
-                if (da == db)
-                {
-                    const int32_t startId = WrapSegmentIdToRange(activeWindowStartId_, totalSegmentCount_);
-                    const int32_t dir = (windowDirection_ < 0) ? -1 : 1;
-                    int32_t wa = (dir > 0) ? (ea->id - startId) : (startId - ea->id);
-                    int32_t wb = (dir > 0) ? (eb->id - startId) : (startId - eb->id);
-                    if (wa < 0) wa += static_cast<int32_t>(totalSegmentCount_);
-                    if (wb < 0) wb += static_cast<int32_t>(totalSegmentCount_);
-                    return wa < wb;
-                }
-                return da > db; // far first
-            });
+        InsertionSortVisibleHandles(orderedHandles, 2, trackOffset, cameraLocation);
         return orderedHandles;
     }
 
-    std::sort(orderedHandles.begin(), orderedHandles.end(),
-        [&](const SegmentHandle& a, const SegmentHandle& b)
-        {
-            const auto* ea = segmentPool_.Resolve(a);
-            const auto* eb = segmentPool_.Resolve(b);
-            if (!ea && !eb) return false;
-            if (!ea) return false;
-            if (!eb) return true;
-            const auto da = depthMetricToCamera(ea);
-            const auto db = depthMetricToCamera(eb);
-            if (da == db) return ea->id < eb->id;
-            return da > db; // far first
-        });
+    InsertionSortVisibleHandles(orderedHandles, 3, trackOffset, cameraLocation);
     return orderedHandles;
 }
 

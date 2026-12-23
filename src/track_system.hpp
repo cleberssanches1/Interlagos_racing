@@ -34,11 +34,11 @@ template <typename T>
 using TrackLowWorkVector = TrackLowWorkVectorBase<T>;
 template <typename T>
 using TrackHighWorkVector = TrackHighWorkVectorBase<T>;
-using TrackLowWorkU16Vector = TrackLowWorkVector<uint16_t>;
-using TrackLowWorkU8Vector = TrackLowWorkVector<uint8_t>;
-using TrackLowWorkI8Vector = TrackLowWorkVector<int8_t>;
-using TrackLowWorkI16Vector = TrackLowWorkVector<int16_t>;
-using TrackHighWorkI16Vector = TrackHighWorkVector<int16_t>;
+using TrackLowWorkU16Vector = TrivialZoneVector<uint16_t, SRL::Memory::Zone::LWRam>;
+using TrackLowWorkU8Vector = TrivialZoneVector<uint8_t, SRL::Memory::Zone::LWRam>;
+using TrackLowWorkI8Vector = TrivialZoneVector<int8_t, SRL::Memory::Zone::LWRam>;
+using TrackLowWorkI16Vector = TrivialZoneVector<int16_t, SRL::Memory::Zone::LWRam>;
+using TrackHighWorkI16Vector = TrivialZoneVector<int16_t, SRL::Memory::Zone::HWRam>;
 
 namespace Game
 {
@@ -864,6 +864,13 @@ private:
     void UpdateCameraDrivenWindowDirection(const SRL::Math::Types::Vector3D& trackOffset,
                                            const SRL::Math::Types::Vector3D& cameraLocation,
                                            const SRL::Math::Types::Vector3D& cameraLookTarget);
+    // One sort body for every handle order. std::sort instantiated a full
+    // introsort per comparator lambda.
+    __attribute__((noinline, noclone))
+    void InsertionSortVisibleHandles(std::vector<SegmentHandle>& handles,
+                                     int order,
+                                     const SRL::Math::Types::Vector3D& trackOffset,
+                                     const SRL::Math::Types::Vector3D& cameraLocation) const;
     std::vector<SegmentHandle> BuildVisibleSegmentOrder(const SRL::Math::Types::Vector3D& trackOffset,
                                                         const SRL::Math::Types::Vector3D& cameraLocation);
     void RunSeg1DiagnosticsForFrame();

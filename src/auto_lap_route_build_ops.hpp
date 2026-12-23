@@ -738,7 +738,7 @@ inline const char* const* GuidePathCandidates(size_t& outCount)
 // PATH.NYA (~12 KiB) must not allocate on High Work RAM: with a tight HWR
 // heap (telemetrias_7 / fail:2) std::vector resize fails and Ensure returns
 // b:0. Keep the file bytes in Low Work like guideLines/centers.
-using GuideFileBytes = TrackLowWorkVector<uint8_t>;
+using GuideFileBytes = TrackLowWorkU8Vector;
 
 inline bool ReadGuideFileToLowWork(const char* path, GuideFileBytes& outBytes)
 {
